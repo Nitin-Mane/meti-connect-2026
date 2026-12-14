@@ -10,7 +10,7 @@ function service() {
   const ids = {};
   const drive = new Map();
   const digest = input => crypto.createHash("sha256").update(input).digest("hex");
-  const properties = new Map(Object.entries({SHEET_ID:"sheet",INVITE_HASH:digest("cohort-invite"),FOLDER_ID:"drive"}));
+  const properties = new Map(Object.entries({SHEET_ID:"sheet"}));
   const context = vm.createContext({
     console,
     PropertiesService:{getScriptProperties:()=>({
@@ -24,12 +24,11 @@ function service() {
       newBlob:bytes=>bytes,getUuid:crypto.randomUUID
     },
     DriveApp:{
-      getFolderById:()=>({createFile:bytes=>{
-        const id = crypto.randomUUID();
-        drive.set(id,bytes);
-        return {getId:()=>id};
-      }}),
-      getFileById:id=>({getBlob:()=>({getBytes:()=>drive.get(id)}),setTrashed:()=>drive.delete(id)})
+      getFileById:id=>{
+        if (!drive.has(id)) throw Error("Unknown file");
+        return {isTrashed:()=>false,getMimeType:()=>"image/jpeg",getThumbnail:()=>null,getSize:()=>drive.get(id).length,
+          getBlob:()=>({getContentType:()=>"image/jpeg",getBytes:()=>drive.get(id)})};
+      }
     },
     SpreadsheetApp:{openById:()=>({getSheetByName:name=>({
       getDataRange:()=>({getValues:()=>tables[name]}),getSheetId:()=>ids[name]
@@ -54,95 +53,74 @@ function service() {
   tables.Settings.push(["acceptingRegistrations","yes"]);
   return {call:(action,request)=>context.rpc(action,request),tables,drive,digest,context,properties};
 }
-const portrait = "data:image/jpeg;base64,"+Buffer.from([255,216,255,217]).toString("base64");
 const admin = {key:"admin-secret"};
-function user(label) {
-  const id = crypto.randomUUID();
-  const password = crypto.randomUUID().replaceAll("-","");
-  return {id,label,email:label.toLowerCase()+"@example.com",password,key:id+"."+password};
-}
-const profile = {name:"Test Intern",japaneseName:"Test Kana",role:"Design",company:"Host Co",country:"IN",prefecture:"13",
-  city:"Tokyo",quote:"Example",publish:true,photo:portrait,invite:"cohort-invite"};
 function expect(result) {
   assert.equal(result.ok,true,result.error);
   return result.value;
 }
-function provision(call,person) {
-  expect(call("adminCreate",{...admin,id:person.id,label:person.label,email:person.email,accessKey:person.key}));
-}
-
-test("email and password sign in to the correct role and stay out of the public directory",()=>{
+test("administrator sign-in works and participant routes are disabled",()=>{
   const {call} = service();
-  const participant = user("Part");
-  provision(call,participant);
   expect(call("adminSignIn",{...admin,email:"ADMIN@example.com"}));
-  assert.equal(call("adminSignIn",{...admin,email:participant.email}).ok,false);
-  assert.equal(call("userSignIn",{email:participant.email,key:"wrong"}).ok,false);
-  assert.equal(expect(call("userSignIn",{email:participant.email,key:participant.password})).id,participant.id);
-  const duplicate = user("Other");
-  assert.equal(call("adminCreate",{...admin,id:duplicate.id,label:duplicate.label,email:participant.email,accessKey:duplicate.key}).ok,false);
-  expect(call("adminEmail",{...admin,id:participant.id,email:"changed@example.com"}));
-  assert.equal(call("userSignIn",{email:participant.email,key:participant.password}).ok,false);
-  expect(call("register",{...participant,data:profile}));
-  expect(call("adminApprove",{...admin,id:participant.id}));
-  assert.equal(expect(call("directory")).profiles[0].email,undefined);
-  const {key} = expect(call("adminRotate",{...admin,id:participant.id}));
-  assert.equal(call("userSignIn",{email:"changed@example.com",key:participant.password}).ok,false);
-  expect(call("userSignIn",{email:"changed@example.com",key:key.split(".")[1]}));
+  assert.equal(call("adminSignIn",{...admin,email:"participant@example.com"}).ok,false);
+  for (const action of ["userSignIn","register","update","userAdventureSave","adminCreate"]) {
+    assert.equal(call(action,admin).ok,false);
+  }
+  assert.equal(call("adminFormIntake",{}).ok,false);
 });
 
-test("account creation retains the invitation and isolates admin and participant duties",()=>{
-  const {call,tables,digest} = service();
-  const first = user("First");
-  assert.equal(call("register",{...first,data:profile}).ok,false);
-  provision(call,first);
-  assert.equal(tables.Accounts[1][2],digest(first.key));
-  assert.equal(expect(call("userHome",first)).profile,null);
-  assert.equal(call("register",{...first,data:{...profile,invite:"wrong"}}).ok,false);
-  assert.equal(call("adminDashboard",first).ok,false);
-  assert.equal(call("adminFilmSave",{...first,data:{published:false}}).ok,false);
-  expect(call("register",{...first,data:profile}));
+test("the spreadsheet controls public profiles, pins, stories and photos",()=>{
+  const {call,tables,drive} = service();
+  const email = "participant@example.com";
+  const portrait = "portraitFileId_123";
+  const adventurePhoto = "adventureFileId_123";
+  const bytes = Buffer.from([255,216,255,217]);
+  drive.set(portrait,bytes);
+  drive.set(adventurePhoto,bytes);
+  function add(kind,values,status) {
+    const id = crypto.createHash("sha256").update(kind).digest("hex");
+    const pair = ([title,value]) => ({title,value});
+    tables.Form_Intake.push([id,kind,"2026-12-14T00:00:00Z",email,JSON.stringify(Object.entries(values).map(pair)),status]);
+    return id;
+  }
+  const yearbook = add("yearbook",{
+    "Full name":"Test Intern","Country or region":"India","Personal quote":"A quote",
+    "White-background portrait link":"https://drive.google.com/file/d/"+portrait+"/view",
+    "Website yearbook publication consent":"I agree"
+  },"pending");
+  const map = add("map",{
+    "Host company name":"Test Company","Internship position or department":"Design","Host prefecture":"Tokyo",
+    "Host city or ward":"Chiyoda","Official company website":"https://example.com","Internship Map publication consent":"I agree"
+  },"approved");
+  const adventure = add("adventures",{
+    "Adventure title":"A visit","City or town":"Kyoto","Category":"Culture","Photo caption":"Winter weekend",
+    "Google Drive photo links":"https://drive.google.com/open?id="+adventurePhoto
+  },"pending");
   assert.equal(expect(call("directory")).profiles.length,0);
-  expect(call("adminApprove",{...admin,id:first.id}));
-  const publicProfile = expect(call("directory")).profiles[0];
-  assert.equal(publicProfile.keyHash,undefined);
-  assert.equal(publicProfile.prefecture,"13");
-  const other = user("Other");
-  provision(call,other);
-  assert.equal(call("userPlacement",{id:first.id,key:other.key,data:{prefecture:"26",city:"Kyoto"}}).ok,false);
-  expect(call("userPlacement",{...first,data:{prefecture:"26",city:"Kyoto"}}));
-  assert.equal(expect(call("userHome",first)).profile.prefecture,"26");
-  assert.equal(expect(call("directory")).profiles.length,0);
-});
-
-test("adventures are moderated and account suspension and deletion revoke access",()=>{
-  const {call,drive} = service();
-  const first = user("First");
-  const other = user("Other");
-  provision(call,first);
-  provision(call,other);
-  expect(call("register",{...first,data:profile}));
-  expect(call("adminApprove",{...admin,id:first.id}));
-  const storyId = crypto.randomUUID();
-  const data = {city:"Kyoto",title:"Winter temples",topic:"Culture",caption:"Weekend visit",photo:portrait,consent:true};
-  expect(call("userAdventureSave",{...first,storyId,data}));
-  assert.equal(call("userAdventurePhoto",{...other,storyId}).ok,false);
-  assert.equal(call("adventurePhoto",{storyId}).ok,false);
-  assert.equal(call("adminAdventureReview",{...first,storyId,status:"approved"}).ok,false);
-  expect(call("adminAdventureReview",{...admin,id:first.id,storyId,status:"approved"}));
-  assert.equal(expect(call("adventurePhoto",{storyId})),portrait);
-  expect(call("adminAccess",{...admin,id:first.id,enabled:false}));
-  assert.equal(call("userHome",first).ok,false);
-  assert.equal(call("photo",{id:first.id}).ok,false);
-  assert.equal(call("adventurePhoto",{storyId}).ok,false);
-  expect(call("adminAccess",{...admin,id:first.id,enabled:true}));
-  const {key} = expect(call("adminRotate",{...admin,id:first.id}));
-  assert.equal(call("userHome",first).ok,false);
-  assert.equal(expect(call("userHome",{...first,key})).adventures.length,1);
-  expect(call("adminRemove",{...admin,id:first.id}));
-  assert.equal(call("userHome",{...first,key}).ok,false);
-  assert.equal(expect(call("directory")).adventures.length,0);
-  assert.equal(drive.size,0);
+  assert.equal(call("formPhoto",{id:yearbook}).ok,false);
+  assert.equal(call("adminFormReview",{...admin,intakeId:adventure,status:"approved"}).ok,false);
+  expect(call("adminFormReview",{...admin,intakeId:yearbook,status:"approved"}));
+  const profile = expect(call("directory")).profiles[0];
+  assert.equal(profile.name,"Test Intern");
+  assert.equal(profile.prefecture,"13");
+  assert.equal(profile.country,"IN");
+  assert.equal(profile.email,undefined);
+  assert.equal(profile.fileId,undefined);
+  assert.equal(expect(call("formPhoto",{id:yearbook})).startsWith("data:image/jpeg;base64,"),true);
+  const mapRow = tables.Form_Intake.find(row => row[0] === map);
+  mapRow[5] = "reviewed";
+  assert.equal(expect(call("directory")).profiles[0].prefecture,"");
+  const adventureRow = tables.Form_Intake.find(row => row[0] === adventure);
+  const answers = JSON.parse(adventureRow[4]);
+  answers.push({title:"Adventure publication consent",value:"I agree"});
+  adventureRow[4] = JSON.stringify(answers);
+  adventureRow[5] = "approved";
+  const story = expect(call("directory")).adventures[0];
+  assert.equal(story.title,"A visit");
+  assert.equal(story.email,undefined);
+  assert.equal(call("formPhoto",{id:adventure,index:1}).ok,false);
+  assert.equal(expect(call("formPhoto",{id:adventure,index:0})).startsWith("data:image/jpeg;base64,"),true);
+  adventureRow[5] = "pending";
+  assert.equal(call("formPhoto",{id:adventure,index:0}).ok,false);
 });
 
 test("only administrators publish or hide the film",()=>{
@@ -218,10 +196,10 @@ test("Forms setup reuses the linked yearbook and deduplicates private intake",()
   context.captureMETIFormSubmission_({source:map,response});
   assert.equal(tables.Form_Intake.length,2);
   assert.equal(call("adminFormIntake",{}).ok,false);
-  const row = expect(call("adminFormIntake",admin))[0];
+  const row = expect(call("adminFormIntake",admin)).rows[0];
   assert.equal(row.email,"participant@example.com");
   assert.equal(row.answers[0].value,"=company");
-  expect(call("adminFormReview",{...admin,intakeId:row.id,reviewed:true}));
-  assert.equal(expect(call("adminFormIntake",admin))[0].status,"reviewed");
+  expect(call("adminFormReview",{...admin,intakeId:row.id,status:"reviewed"}));
+  assert.equal(expect(call("adminFormIntake",admin)).rows[0].status,"reviewed");
   assert.equal(expect(call("directory")).intake,undefined);
 });

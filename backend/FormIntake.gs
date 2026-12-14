@@ -128,45 +128,64 @@ function addMETIFormItem_(form,field) {
 function captureMETIFormSubmission_(event) {
   if (!event?.source || !event.response) return;
   const db = tabs_();
-  const id = event.source.getId();
+  writeFormResponses_(db,event.source.getId(),[event.response]);
+}
+
+function syncMETIFormResponses_() {
+  const db = tabs_();
+  const ids = [METI_YEARBOOK_FORM_ID,db.props.getProperty("METI_MAP_FORM_ID"),db.props.getProperty("METI_ADVENTURES_FORM_ID")].filter(Boolean);
+  for (const id of ids) {
+    const responses = FormApp.openById(id).getResponses();
+    for (let start=0;start<responses.length;start+=40) writeFormResponses_(db,id,responses.slice(start,start+40));
+  }
+}
+
+function writeFormResponses_(db,id,responses) {
   const kind = id === METI_YEARBOOK_FORM_ID ? "yearbook" : id === db.props.getProperty("METI_MAP_FORM_ID") ? "map" :
     id === db.props.getProperty("METI_ADVENTURES_FORM_ID") ? "adventures" : "";
   if (!kind) return;
-  const responseId = event.response.getId();
-  if (!responseId) return;
-  const rowId = digest_(id+":"+responseId);
-  const fields = event.response.getItemResponses().map(response => {
-    const item = response.getItem();
-    const answer = response.getResponse();
+  const prepared = responses.filter(response => response.getId()).map(response => serializeFormResponse_(kind,id,response));
+  if (!prepared.length) return;
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const existing = new Map(read_(db,"Form_Intake").map(row => [row.id,row]));
+    const requests = [];
+    for (const data of prepared) {
+      const previous = existing.get(data.id);
+      if (previous && previous.answers === data.answers && previous.email === data.email) continue;
+      write_(db,requests,"Form_Intake",data,previous?.sheetRow);
+    }
+    if (requests.length) Sheets.Spreadsheets.batchUpdate({requests},db.id);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function serializeFormResponse_(kind,id,response) {
+  const fields = response.getItemResponses().map(itemResponse => {
+    const item = itemResponse.getItem();
+    const answer = itemResponse.getResponse();
     if (item.getType() === FormApp.ItemType.FILE_UPLOAD) {
       return {title:item.getTitle(),value:(Array.isArray(answer) ? answer : [answer]).filter(value => /^[\w-]+$/.test(value))
         .map(value => "https://drive.google.com/open?id="+value).join("\n")};
     }
     return {title:item.getTitle(),value:(Array.isArray(answer) ? answer.join("\n") : String(answer ?? "")).slice(0,2000)};
   });
-  const email = event.response.getRespondentEmail() || fields.find(field => /^e[ -]?mail(?: address)?$/i.test(field.title))?.value || "";
-  const lock = LockService.getScriptLock();
-  lock.waitLock(15000);
-  try {
-    if (read_(db,"Form_Intake").some(row => row.id === rowId)) return;
-    const requests = [];
-    const encoded = [];
-    let length = 2;
-    for (const field of fields) {
-      const item = JSON.stringify(field);
-      if (length+item.length+1 > 45000) {
-        encoded.push(JSON.stringify({title:"Additional answers",value:"Review the complete response in Google Forms."}));
-        break;
-      }
-      encoded.push(item);
-      length += item.length+1;
+  const email = response.getRespondentEmail() || fields.find(field => /^e[ -]?mail(?: address)?$/i.test(field.title))?.value || "";
+  const encoded = [];
+  let length = 2;
+  for (const field of fields) {
+    const item = JSON.stringify(field);
+    if (length+item.length+1 > 45000) {
+      encoded.push(JSON.stringify({title:"Additional answers",value:"Review the complete response in Google Forms."}));
+      break;
     }
-    write_(db,requests,"Form_Intake",{id:rowId,kind,submittedAt:event.response.getTimestamp().toISOString(),
-      email,answers:"["+encoded.join(",")+"]",status:"pending"});
-    Sheets.Spreadsheets.batchUpdate({requests},db.id);
-  } finally {
-    lock.releaseLock();
+    encoded.push(item);
+    length += item.length+1;
   }
+  return {id:digest_(id+":"+response.getId()),kind,submittedAt:response.getTimestamp().toISOString(),
+    email,answers:"["+encoded.join(",")+"]",status:"pending"};
 }
 
 function intakeFormLinks_(props) {
@@ -175,11 +194,137 @@ function intakeFormLinks_(props) {
 
 function reviewIntake_(db,action,request) {
   const rows = read_(db,"Form_Intake");
-  if (action === "adminFormIntake") return rows.slice(-100).reverse().map(({id,kind,submittedAt,email,answers,status}) =>
-    ({id,kind,submittedAt,email,answers:JSON.parse(answers),status}));
+  if (action === "adminFormIntake") return {
+    sheetUrl:"https://docs.google.com/spreadsheets/d/"+db.id+"/edit#gid="+db.sheet.getSheetByName("Form_Intake").getSheetId(),
+    rows:rows.slice(-100).reverse().map(row => ({
+      id:row.id,kind:row.kind,submittedAt:String(row.submittedAt),email:row.email,
+      answers:responseAnswers_(row),status:row.status,notes:normalizeFormRow_(row).notes
+    }))
+  };
   const row = rows.find(item => item.id === request.intakeId);
   if (!row) fail_("Form response unavailable.");
-  const status = request.reviewed === true ? "reviewed" : "pending";
+  const status = request.status;
+  if (!["approved","pending","reviewed"].includes(status)) fail_("Invalid review status.");
+  if (status === "approved") {
+    const {notes} = normalizeFormRow_(row);
+    if (notes.length) fail_(notes[0]);
+  }
   commit_(db,action,row.id,new Date().toISOString(),[["Form_Intake",{...row,status},row.sheetRow]]);
   return {};
+}
+
+function responseAnswers_(row) {
+  try {
+    const answers = JSON.parse(row.answers);
+    return Array.isArray(answers) ? answers.filter(field => field && typeof field.title === "string" && typeof field.value === "string") : [];
+  } catch { return []; }
+}
+function fieldKey_(value) {
+  return textInput_(value).normalize("NFKD").toLowerCase().replace(/\p{M}/gu,"").replace(/[^\p{L}\p{N}]+/gu,"");
+}
+function answerLookup_(row) {
+  const values = new Map(responseAnswers_(row).map(({title,value}) => [fieldKey_(title),value.trim()]));
+  return (...names) => names.map(name => values.get(fieldKey_(name))).find(Boolean) || "";
+}
+function consentGranted_(value) {
+  return ["iagree","yes","agree","同意する","同意します"].includes(fieldKey_(value));
+}
+function publicationLink_(value) {
+  return value.length <= 400 && /^https:\/\/[a-z\d][a-z\d.-]+(?::\d+)?(?:[/?#][^\s\\]*)?$/i.test(value) ? value : "";
+}
+function driveFiles_(value) {
+  const ids = value.split(/\s+/).map(url =>
+    /^https:\/\/drive\.google\.com\/(?:file\/d\/([\w-]{10,})(?:[/?#]|$)|open\?id=([\w-]{10,})(?:[&#]|$))/i.exec(url))
+    .filter(Boolean).map(match => match[1] || match[2]);
+  return [...new Set(ids)].slice(0,5);
+}
+function normalizeFormRow_(row) {
+  const answer = answerLookup_(row);
+  const email = emailInput_(row.email);
+  const notes = [];
+  const kind = row.kind;
+  let data, files = [];
+  if (kind === "yearbook") {
+    const name = answer("Full name","Name","Intern name","Name as shown in the yearbook");
+    const countryAnswer = fieldKey_(answer("Country or region","Country","Nationality","Country of origin"));
+    const aliases = {vietnam:"VN",vietname:"VN",thailand:"TH",southkorea:"KR",republicofkorea:"KR",laos:"LA",taiwan:"TW",unitedstatesofamerica:"US"};
+    const country = COUNTRY_NAMES.find(([code,en,ja]) => [code,en,ja].some(item => fieldKey_(item) === countryAnswer))?.[0] || aliases[countryAnswer] || "";
+    const quote = answer("Personal quote","Quote","Message");
+    files = driveFiles_(answer("White-background portrait link","Passport photo","Profile photo","Portrait","Photo","Portrait upload"));
+    if (!email) notes.push("Use the same email address as the internship placement form.");
+    if (!name || !country) notes.push("Enter a name and a recognized country or region.");
+    if (!quote || Array.from(quote).length > 100) notes.push("A personal quote of up to 100 characters is required.");
+    if (!files.length) notes.push("A Drive portrait link or native portrait upload is required.");
+    if (!consentGranted_(answer("Website yearbook publication consent","Yearbook publication consent"))) notes.push("Website yearbook publication consent is required.");
+    data = {
+      name:name.slice(0,90),country,quote,japaneseName:answer("Name in Japanese (kana)","Japanese name","Name in Japanese","Katakana","Kana").slice(0,100),
+      company:"",role:"",companyLogo:"",companyWebsite:"",city:"",prefecture:"",latitude:"",longitude:"",
+      ...Object.fromEntries(["linkedin","instagram","facebook","whatsapp","line"].map(platform =>
+        [platform,publicationLink_(answer(platform+" URL",platform))]))
+    };
+  } else if (kind === "map") {
+    const company = answer("Host company name","Company name","Host company");
+    const role = answer("Internship position or department","Internship position","Position","Internship role");
+    const prefectureCode = MAP_PREFECTURES.findIndex(prefecture => fieldKey_(prefecture) === fieldKey_(answer("Host prefecture","Prefecture"))) + 1;
+    const city = answer("Host city or ward","City or ward","City");
+    const latitude = answer("Public office latitude","Latitude");
+    const longitude = answer("Public office longitude","Longitude");
+    const coordinatePattern = /^\d{2,3}(?:\.\d+)?$/;
+    const validCoords = coordinatePattern.test(latitude) && coordinatePattern.test(longitude) &&
+      Number(latitude) >= 24 && Number(latitude) <= 46 && Number(longitude) >= 122 && Number(longitude) <= 146;
+    if (!email || !company || !role || !prefectureCode || !city) notes.push("Email, company, position, prefecture and city are required.");
+    if (!consentGranted_(answer("Internship Map publication consent","Map publication consent"))) notes.push("Map publication consent is required.");
+    data = {
+      company:company.slice(0,120),role:role.slice(0,100),prefecture:String(prefectureCode).padStart(2,"0"),city:city.slice(0,90),
+      companyLogo:publicationLink_(answer("Company logo image URL","Company logo URL")),
+      companyWebsite:publicationLink_(answer("Official company website","Company website")),
+      latitude:validCoords ? latitude : "",longitude:validCoords ? longitude : ""
+    };
+  } else if (kind === "adventures") {
+    const title = answer("Adventure title","Title");
+    const city = answer("City or town","City");
+    const topic = answer("Category","Topic");
+    const caption = answer("Photo caption","Caption","Description");
+    files = driveFiles_(answer("Photos","Adventure photos","Photo upload")+"\n"+answer("Google Drive photo links","Photo links","Drive link"));
+    if (!title || !city || !topic || !caption) notes.push("Title, city, category and caption are required.");
+    if (!files.length) notes.push("At least one Drive photo link or upload is required.");
+    if (!consentGranted_(answer("Adventure publication consent"))) notes.push("Adventure publication consent is required.");
+    data = {title:title.slice(0,80),city:city.slice(0,70),topic:topic.slice(0,60),caption:caption.slice(0,500),
+      credit:answer("Photo credit","Photographer").slice(0,90),location:answer("Public location or landmark","Location").slice(0,120)};
+  } else {
+    notes.push("Unknown form type.");
+  }
+  return {id:row.id,kind,email,data,files,notes};
+}
+function publishedFormContent_(db) {
+  const items = read_(db,"Form_Intake")
+    .filter(row => row.status === "approved" && /^[a-f\d]{64}$/.test(row.id))
+    .sort((left,right) => String(left.submittedAt).localeCompare(String(right.submittedAt)))
+    .map(normalizeFormRow_).filter(item => !item.notes.length);
+  const placements = new Map(items.filter(item => item.kind === "map").map(item => [item.email,item.data]));
+  const yearbooks = new Map(items.filter(item => item.kind === "yearbook").map(item => [item.email,item]));
+  const files = new Map();
+  const profiles = [...yearbooks.values()].map(item => {
+    files.set(item.id,item.files.slice(0,1));
+    return {id:item.id,...item.data,...placements.get(item.email),hasPhoto:true,photoVersion:digest_(item.files[0])};
+  });
+  const adventures = items.filter(item => item.kind === "adventures").map(item => {
+    files.set(item.id,item.files);
+    return {id:item.id,...item.data,hasPhoto:true,photoCount:item.files.length,updatedAt:digest_(item.files.join(","))};
+  }).reverse();
+  return {profiles,adventures,files};
+}
+function publishedFormPhoto_(content,request) {
+  const index = request.index ?? 0;
+  const id = Number.isInteger(index) && index >= 0 ? content.files.get(request.id)?.[index] : "";
+  if (!id) fail_("Photo unavailable.");
+  try {
+    const file = DriveApp.getFileById(id);
+    if (file.isTrashed() || !["image/jpeg","image/png","image/webp"].includes(file.getMimeType())) fail_("Photo unavailable.");
+    const blob = file.getThumbnail() || (file.getSize() <= 524288 ? file.getBlob() : null);
+    if (!blob || !["image/jpeg","image/png","image/webp"].includes(blob.getContentType())) fail_("Photo unavailable.");
+    const bytes = blob.getBytes();
+    if (bytes.length > 524288) fail_("Photo unavailable.");
+    return "data:"+blob.getContentType()+";base64,"+Utilities.base64Encode(bytes);
+  } catch { fail_("Photo unavailable."); }
 }

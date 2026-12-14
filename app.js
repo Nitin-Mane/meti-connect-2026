@@ -100,13 +100,12 @@ let adminKey = "";
 let bridge;
 const photoCache = new Map();
 let runningPhotos = 0;
-const adventurePhotos = new Map();
 const photoQueue = [];
 function pumpPhotos() {
   while (runningPhotos < 4 && photoQueue.length) {
     const job = photoQueue.shift();
     runningPhotos++;
-    call(job.action || "photo", job.payload || {id:job.id}).then(job.resolve, job.reject).finally(() => { runningPhotos--; pumpPhotos(); });
+    call("formPhoto",job.payload).then(job.resolve, job.reject).finally(() => { runningPhotos--; pumpPhotos(); });
   }
 }
 
@@ -154,24 +153,41 @@ async function call(action,payload = {}) {
     target.postMessage({type:"meti-call",id,nonce,action,payload},origin);
   });
 }
-function portraitSource(profile) {
-  if (profile.photo) return Promise.resolve(profile.photo);
-  if (!profile.hasPhoto) return Promise.resolve("");
-  if (!photoCache.has(profile.id)) {
-    photoCache.set(profile.id,new Promise((resolve,reject) => {
-      photoQueue.push({id:profile.id,resolve,reject});
-      pumpPhotos();
-    }).catch(() => { photoCache.delete(profile.id); return ""; }));
+const photoListeners = new WeakMap();
+const photoObserver = window.IntersectionObserver ? new IntersectionObserver(entries => {
+  for (const entry of entries) {
+    if (!entry.target.isConnected || entry.isIntersecting) {
+      photoObserver.unobserve(entry.target);
+      if (entry.isIntersecting) photoListeners.get(entry.target)?.();
+      photoListeners.delete(entry.target);
+    }
   }
-  return photoCache.get(profile.id);
+},{rootMargin:"140px"}) : null;
+function whenPhotoVisible(target,load) {
+  if (!photoObserver) { load(); return; }
+  photoListeners.set(target,load);
+  photoObserver.observe(target);
+}
+function publicPhoto(id,index,version) {
+  const cacheKey = id+":"+index+":"+version;
+  if (!photoCache.has(cacheKey)) {
+    if (photoCache.size >= 256) photoCache.delete(photoCache.keys().next().value);
+    photoCache.set(cacheKey,new Promise((resolve,reject) => {
+      photoQueue.push({payload:{id,index},resolve,reject});
+      pumpPhotos();
+    }).catch(() => { photoCache.delete(cacheKey); return ""; }));
+  }
+  return photoCache.get(cacheKey);
 }
 function showPortrait(container,profile) {
   const img = $("img",container);
   img.hidden = true;
   $(".initials",container).textContent = initials(profile.name);
-  portraitSource(profile).then(source => {
-    if (source) { img.src = source; img.hidden = false; img.onerror = () => { img.hidden = true; }; }
-  });
+  const show = source => {
+    if (source && img.isConnected) { img.src = source; img.hidden = false; img.onerror = () => { img.hidden = true; }; }
+  };
+  if (profile.photo) queueMicrotask(() => show(profile.photo));
+  else if (profile.hasPhoto) whenPhotoVisible(container,() => publicPhoto(profile.id,0,profile.photoVersion).then(show));
 }
 function countryOptions(codes, value, first) {
   const options = [new Option(first,"")];
@@ -200,6 +216,8 @@ function render() {
     $(".card-japanese",card).textContent = profile.japaneseName || "";
     $(".card-japanese",card).hidden = !profile.japaneseName;
     $(".card-position",card).textContent = profile.role;
+    $(".card-position",card).hidden = !profile.role;
+    $(".card-company",card).hidden = !profile.company;
     $(".card-company",card).append(companyLine(profile));
     $(".card-country",card).append(countryLine(profile));
     $(".card-link",card).addEventListener("click",() => openProfile(profile));
@@ -210,20 +228,29 @@ function render() {
   if (state === "ready" && !matches.length) $("#cards").append(el("p",t(profiles.length ? "none" : "empty"),"empty"));
   if (currentPage() === "map") renderMap();
 }
+let directorySignature;
+let refreshing = false;
 async function refresh() {
+  if (refreshing) return;
+  refreshing = true;
   try {
     const result = await call("directory");
+    const signature = JSON.stringify(result);
+    if (state === "ready" && signature === directorySignature) return;
+    directorySignature = signature;
     profiles = result.profiles;
     publishedAdventures = result.adventures || [];
     publishedFilm = result.film;
     renderFormLinks(result.forms);
     state = "ready";
-  } catch { state = "failed"; }
+  } catch {
+    if (state === "ready") return;
+    state = "failed";
+  } finally { refreshing = false; }
   render();
   renderStories();
   renderFilm();
 }
-
 function el(tag,text,className) {
   const node = document.createElement(tag);
   if (text) node.textContent = text;
@@ -279,6 +306,7 @@ function companyMark(profile) {
 }
 function companyLine(profile) {
   const line = el("span","","identity-line");
+  line.hidden = !profile.company;
   line.append(el("span",profile.company),companyMark(profile));
   return line;
 }
@@ -407,6 +435,12 @@ function openProfile(profile) {
   const meta = el("div","","profile-meta");
   meta.append(japaneseName(profile),el("p",profile.role),companyLine(profile),countryLine(profile));
   if (profile.quote) meta.append(el("blockquote",profile.quote));
+  const website = safeLink(profile.companyWebsite);
+  if (website) {
+    const link = el("a",t("companyWebsite")+" ?","hint");
+    Object.assign(link,{href:website,target:"_blank",rel:"noopener noreferrer"});
+    meta.append(link);
+  }
   detail.append(portraitBox(profile),meta);
   body.append(detail,socialPanel(publicSocials(profile)),profileNav(t("businessCard"),"arrow",() => showBusinessCard(profile)));
 }
@@ -433,106 +467,6 @@ function handleForm(form, status, run) {
     try { await run(new FormData(form)); }
     catch { status.textContent = t("error"); }
     finally { submit.disabled = false; }
-  });
-}
-function profileForm(profile = {}, mode = "register", key = "") {
-  openDialog(t(mode === "register" ? "add" : mode === "adminUpdate" ? "modify" : "edit"));
-  const isNew = mode === "register";
-  const id = profile.id;
-  const form = el("form");
-  if (demo && mode !== "adminUpdate") form.append(el("p",t("demoForm"),"hint"));
-  const grid = el("div","","form-grid");
-  for (const [name,maxLength] of [["name",90],["country",2],["role",100],["company",120]]) {
-    grid.append(field(name,t(name),{maxLength,value:profile[name],required:true,type:name === "country" ? "select" : "text"}));
-  }
-  grid.append(field("japaneseName",t("japaneseName"),{maxLength:100,value:profile.japaneseName,required:isNew}),
-    field("companyLogo",t("companyLogo"),{type:"url",maxLength:400,value:profile.companyLogo}));
-  const prefectureField = field("prefecture",t("prefecture"),{
-    type:"select",required:true,choices:prefectureOptions(prefectures,t("selectPref"),profile.prefecture)
-  });
-  grid.append(prefectureField,field("city",t("cities"),{maxLength:90,value:profile.city}));
-  const coords = el("div","","form-grid");
-  coords.append(field("latitude",t("latitude"),{type:"number",value:profile.latitude}),field("longitude",t("longitude"),{type:"number",value:profile.longitude}));
-  Object.assign($('[name="latitude"]',coords),{min:24,max:46,step:"any"});
-  Object.assign($('[name="longitude"]',coords),{min:122,max:146,step:"any"});
-  const quote = field("quote",t("quote"),{type:"textarea",value:profile.quote,required:true});
-  const textarea = $("textarea",quote);
-  textarea.rows = 2;
-  const count = el("span","","hint");
-  count.id = "quote-count";
-  textarea.setAttribute("aria-describedby",count.id);
-  function updateCount() {
-    const letters = Array.from(textarea.value);
-    if (letters.length > 100) textarea.value = letters.slice(0,100).join("");
-    count.textContent = Math.min(letters.length,100)+" / 100";
-  }
-  textarea.addEventListener("input",updateCount);
-  updateCount();
-  quote.append(count);
-  form.append(grid,coords,el("p",t("locationHint"),"hint"),quote,el("p",t("socialHint"),"hint"));
-  const socials = el("div","","form-grid");
-  Object.entries(social).forEach(([name,title]) => socials.append(field(name,title,{type:"url",value:profile[name],maxLength:300})));
-  const photoField = field("image",t("portrait"),{type:"file",required:!profile.photo && !profile.hasPhoto});
-  const file = $("input",photoField); file.accept = "image/jpeg,image/png,image/webp";
-  const crop = document.createElement("canvas");
-  crop.width = 400; crop.height = 500; crop.hidden = true; crop.className = "crop-preview";
-  const controls = el("div","","photo-controls");
-  controls.hidden = true;
-  const sliders = [["zoom",100,300,100],["horizontal",0,100,50],["vertical",0,100,50]].map(([name,min,max,value]) => {
-    const wrap = field(name,t(name),{type:"range"});
-    const input = $("input",wrap);
-    Object.assign(input,{min,max,value}); controls.append(wrap); return input;
-  });
-  let image;
-  function drawCrop() {
-    if (!image) return;
-    const [zoom,x,y] = sliders.map(item => Number(item.value)/100);
-    const ratio = crop.width/crop.height;
-    const width = Math.min(image.naturalWidth,image.naturalHeight*ratio)/zoom;
-    const height = width/ratio;
-    const context = crop.getContext("2d");
-    context.fillStyle = "#fff";
-    context.fillRect(0,0,crop.width,crop.height);
-    context.drawImage(image,(image.naturalWidth-width)*x,(image.naturalHeight-height)*y,width,height,0,0,crop.width,crop.height);
-  }
-  sliders.forEach(input => input.addEventListener("input",drawCrop));
-  const status = el("p","","form-status"); status.setAttribute("role","status");
-  file.addEventListener("change",async () => {
-    const selected = file.files[0]; image = undefined; controls.hidden = crop.hidden = true;
-    if (!selected) return;
-    if (!/^image\/(jpeg|png|webp)$/.test(selected.type) || selected.size > 20*1024*1024) {
-      status.textContent=t("badPhoto"); file.value=""; return;
-    }
-    const url = URL.createObjectURL(selected);
-    try {
-      const loaded = await imageFrom(url);
-      if (file.files[0] !== selected) return;
-      image = loaded; drawCrop(); controls.hidden = crop.hidden = false; status.textContent="";
-    } catch { if (file.files[0] === selected) { status.textContent=t("badPhoto"); file.value=""; } }
-    finally { URL.revokeObjectURL(url); }
-  });
-  form.append(socials,photoField,el("p",t("photoHint"),"hint"),crop,controls,
-    field("publish",t("publicConsent"),{type:"checkbox",required:true,value:!isNew}),
-    field("pdf",t("pdfConsent"),{type:"checkbox",value:profile.pdf}));
-  if (isNew && !demo) form.append(field("invite",t("cohortCode"),{required:true,maxLength:100,type:"password"}));
-  const submit = button(t(isNew ? "send" : "save"),null,"primary"); submit.type = "submit";
-  form.append(submit,status);
-  body.append(form,button(t("backAccount"),() => mode === "adminUpdate" ? adminDashboard() : userDashboard()));
-  handleForm(form,status,async fields => {
-    if (file.files.length && !image) throw new Error("Photo not ready");
-    const data = Object.fromEntries(["name","country","role","company","japaneseName","companyLogo","quote","city","prefecture","latitude","longitude",...Object.keys(social)].map(name => [name,fields.get(name).trim()]));
-    for (const name of ["companyLogo",...Object.keys(social)]) {
-      if (data[name] && !safeLink(data[name])) throw new Error("Invalid link");
-    }
-    data.publish = fields.has("publish"); data.pdf = fields.has("pdf");
-    if (Boolean(data.latitude) !== Boolean(data.longitude)) throw new Error("Enter both coordinates");
-    if (fields.has("invite")) data.invite = fields.get("invite");
-    if (image) data.photo = crop.toDataURL("image/jpeg",.84);
-    await call(mode,{id,key,data});
-    photoCache.delete(id);
-    if (mode === "adminUpdate") { await adminDashboard(); void refresh(); return; }
-    await userDashboard(t("saved"));
-    void refresh();
   });
 }
 const prefectures = window.METI_PREFECTURES;
@@ -742,10 +676,12 @@ function allStories() {
 function cityStories() {
   return allStories().filter(story => !activeCity || story.city === activeCity);
 }
-function storyImage(story) {
+function storyImage(story,index = 0) {
   const image = el("img");
   if (story.image) image.src = story.image;
-  else if (story.hasPhoto) showAdventurePhoto(image,story);
+  else if (story.hasPhoto) whenPhotoVisible(image,() => {
+    publicPhoto(story.id,index,story.updatedAt).then(source => { if (source && image.isConnected) image.src = source; });
+  });
   image.alt = "";
   image.loading = "lazy";
   return image;
@@ -754,7 +690,10 @@ function openStory(story) {
   const column = lang === "ja" ? 1 : 0;
   openDialog(story.title[column]);
   const article = el("article","","journal-story");
-  article.append(storyImage(story),el("span",story.place[column]+" · "+story.topic[column],"eyebrow section-label"),el("p",story.text[column]));
+  const photos = el("div","","journal-photos");
+  for (let i=0;i<(story.photoCount || 1);i++) photos.append(storyImage(story,i));
+  article.append(photos,el("span",story.place[column]+" / "+story.topic[column],"eyebrow section-label"),el("p",story.text[column]));
+  if (story.location || story.credit) article.append(el("p",[story.location,story.credit].filter(Boolean).join(" / "),"hint"));
   body.append(article);
 }
 function updateJournalButton() {
@@ -884,14 +823,6 @@ function snow() {
     layer.append(flake);
   }
 }
-function imageFrom(src) {
-  return new Promise((resolve,reject) => {
-    const image = new Image();
-    image.onload = () => resolve(image);
-    image.onerror = reject;
-    image.src = src;
-  });
-}
 function translate() {
   document.documentElement.lang = lang;
   document.querySelectorAll("[data-t]").forEach(node => { node.innerHTML = t(node.dataset.t); });
@@ -911,7 +842,7 @@ function translate() {
   renderFilm();
   render();
 }
-const actions = {user:() => openAccount(),edit:() => openAccount(),admin:() => openAccount(true)};
+const actions = {admin:openAdmin};
 document.addEventListener("click",event => {
   const action = event.target.closest("[data-action]")?.dataset.action;
   if (action && actions[action]) actions[action]();
@@ -938,3 +869,4 @@ renderFormLinks();
 translate();
 navigation();
 void refresh();
+if (!demo) setInterval(() => { if (!document.hidden && !dialog.open) void refresh(); },60000);

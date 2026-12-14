@@ -273,3 +273,7 @@ form .check{display:flex;gap:8px;align-items:start}
 .form-answers{display:grid;gap:3px}
 .form-answers dt{font-weight:700}
 .form-answers dd{margin:0 0 8px;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere}
+.filters{grid-template-columns:1fr minmax(150px,24%)}
+.journal-photos{display:grid;gap:10px}
+.journal-photos img{min-height:48px}
+@media(max-width:470px){.filters{grid-template-columns:1fr}}
