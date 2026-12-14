@@ -1,0 +1,131 @@
+﻿const assert = require("node:assert/strict");
+const crypto = require("node:crypto");
+const fs = require("node:fs");
+const path = require("node:path");
+const {test} = require("node:test");
+const vm = require("node:vm");
+
+function service() {
+  const tables = {};
+  const ids = {};
+  const drive = new Map();
+  const digest = input => crypto.createHash("sha256").update(input).digest("hex");
+  const context = vm.createContext({
+    console,
+    PropertiesService:{getScriptProperties:()=>({getProperty:key=>({
+      SHEET_ID:"sheet",INVITE_HASH:digest("cohort-invite"),FOLDER_ID:"drive"
+    })[key]})},
+    LockService:{getScriptLock:()=>({waitLock(){},releaseLock(){}})},
+    Utilities:{
+      DigestAlgorithm:{SHA_256:1},Charset:{UTF_8:1},computeDigest:(_,value)=>Array.from(crypto.createHash("sha256").update(value).digest()),
+      base64Decode:value=>Buffer.from(value,"base64"),base64Encode:bytes=>Buffer.from(bytes).toString("base64"),
+      newBlob:bytes=>bytes,getUuid:crypto.randomUUID
+    },
+    DriveApp:{
+      getFolderById:()=>({createFile:bytes=>{
+        const id = crypto.randomUUID();
+        drive.set(id,bytes);
+        return {getId:()=>id};
+      }}),
+      getFileById:id=>({getBlob:()=>({getBytes:()=>drive.get(id)}),setTrashed:()=>drive.delete(id)})
+    },
+    SpreadsheetApp:{openById:()=>({getSheetByName:name=>({
+      getDataRange:()=>({getValues:()=>tables[name]}),getSheetId:()=>ids[name]
+    })})},
+    Sheets:{Spreadsheets:{batchUpdate:({requests})=>{
+      for (const request of requests) {
+        const operation = request.appendCells || request.updateCells;
+        const name = Object.keys(ids).find(key=>ids[key] === (operation.sheetId ?? operation.start.sheetId));
+        const values = operation.rows[0].values.map(({userEnteredValue:value})=>value.stringValue ?? value.boolValue);
+        if (request.appendCells) tables[name].push(values);
+        else tables[name][operation.start.rowIndex] = values;
+      }
+    }}}
+  });
+  vm.runInContext(fs.readFileSync(path.resolve(__dirname,"../backend/Code.gs"),"utf8"),context);
+  Object.entries(vm.runInContext("HEADERS",context)).forEach(([name,header],index)=>{
+    tables[name] = [header]; ids[name] = index;
+  });
+  tables.Admins.push([digest("admin-secret"),"Test administrator",true]);
+  tables.Settings.push(["acceptingRegistrations","yes"]);
+  return {call:(action,request)=>context.rpc(action,request),tables,drive,digest};
+}
+const portrait = "data:image/jpeg;base64,"+Buffer.from([255,216,255,217]).toString("base64");
+const admin = {key:"admin-secret"};
+function user(label) {
+  const id = crypto.randomUUID();
+  return {id,label,key:id+"."+crypto.randomUUID().replaceAll("-","")};
+}
+const profile = {name:"Test Intern",japaneseName:"Test Kana",role:"Design",company:"Host Co",country:"IN",prefecture:"13",
+  city:"Tokyo",quote:"Example",publish:true,photo:portrait,invite:"cohort-invite"};
+function expect(result) {
+  assert.equal(result.ok,true,result.error);
+  return result.value;
+}
+function provision(call,person) {
+  expect(call("adminCreate",{...admin,id:person.id,label:person.label,accessKey:person.key}));
+}
+
+test("account creation retains the invitation and isolates admin and participant duties",()=>{
+  const {call,tables,digest} = service();
+  const first = user("First");
+  assert.equal(call("register",{...first,data:profile}).ok,false);
+  provision(call,first);
+  assert.equal(tables.Accounts[1][2],digest(first.key));
+  assert.equal(expect(call("userHome",first)).profile,null);
+  assert.equal(call("register",{...first,data:{...profile,invite:"wrong"}}).ok,false);
+  assert.equal(call("adminDashboard",first).ok,false);
+  assert.equal(call("adminFilmSave",{...first,data:{published:false}}).ok,false);
+  expect(call("register",{...first,data:profile}));
+  assert.equal(expect(call("directory")).profiles.length,0);
+  expect(call("adminApprove",{...admin,id:first.id}));
+  const publicProfile = expect(call("directory")).profiles[0];
+  assert.equal(publicProfile.keyHash,undefined);
+  assert.equal(publicProfile.prefecture,"13");
+  const other = user("Other");
+  provision(call,other);
+  assert.equal(call("userPlacement",{id:first.id,key:other.key,data:{prefecture:"26",city:"Kyoto"}}).ok,false);
+  expect(call("userPlacement",{...first,data:{prefecture:"26",city:"Kyoto"}}));
+  assert.equal(expect(call("userHome",first)).profile.prefecture,"26");
+  assert.equal(expect(call("directory")).profiles.length,0);
+});
+
+test("adventures are moderated and account suspension and deletion revoke access",()=>{
+  const {call,drive} = service();
+  const first = user("First");
+  const other = user("Other");
+  provision(call,first);
+  provision(call,other);
+  expect(call("register",{...first,data:profile}));
+  expect(call("adminApprove",{...admin,id:first.id}));
+  const storyId = crypto.randomUUID();
+  const data = {city:"Kyoto",title:"Winter temples",topic:"Culture",caption:"Weekend visit",photo:portrait,consent:true};
+  expect(call("userAdventureSave",{...first,storyId,data}));
+  assert.equal(call("userAdventurePhoto",{...other,storyId}).ok,false);
+  assert.equal(call("adventurePhoto",{storyId}).ok,false);
+  assert.equal(call("adminAdventureReview",{...first,storyId,status:"approved"}).ok,false);
+  expect(call("adminAdventureReview",{...admin,id:first.id,storyId,status:"approved"}));
+  assert.equal(expect(call("adventurePhoto",{storyId})),portrait);
+  expect(call("adminAccess",{...admin,id:first.id,enabled:false}));
+  assert.equal(call("userHome",first).ok,false);
+  assert.equal(call("photo",{id:first.id}).ok,false);
+  assert.equal(call("adventurePhoto",{storyId}).ok,false);
+  expect(call("adminAccess",{...admin,id:first.id,enabled:true}));
+  const {key} = expect(call("adminRotate",{...admin,id:first.id}));
+  assert.equal(call("userHome",first).ok,false);
+  assert.equal(expect(call("userHome",{...first,key})).adventures.length,1);
+  expect(call("adminRemove",{...admin,id:first.id}));
+  assert.equal(call("userHome",{...first,key}).ok,false);
+  assert.equal(expect(call("directory")).adventures.length,0);
+  assert.equal(drive.size,0);
+});
+
+test("only administrators publish or hide the film",()=>{
+  const {call} = service();
+  expect(call("adminFilmSave",{...admin,data:{url:"https://example.com/film.mp4",caption:"Cohort cut",published:true}}));
+  assert.equal(expect(call("directory")).film.url,"https://example.com/film.mp4");
+  expect(call("adminFilmSave",{...admin,data:{url:"https://example.com/film.mp4",published:false}}));
+  const publicFilm = expect(call("directory")).film;
+  assert.equal(publicFilm.published,false);
+  assert.equal(publicFilm.url,undefined);
+});

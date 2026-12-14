@@ -82,6 +82,7 @@ const words = {
   allCities:["All cities","すべての都市"],pausePhotos:["Pause featured photos","写真の切り替えを停止"],playPhotos:["Play featured photos","写真の切り替えを再生"],
   close:["Close","閉じる"]
 };
+Object.assign(words,accountWords);
 let lang = localStorage.getItem("meti-lang") === "ja" ? "ja" : "en";
 const t = key => words[key]?.[lang === "ja" ? 1 : 0] || key;
 const samples = window.METI_CONTENT.sampleProfiles;
@@ -93,16 +94,19 @@ const social = {facebook:"Facebook",linkedin:"LinkedIn", whatsapp:"WhatsApp", in
 
 let profiles = demo ? samples : [];
 let state = demo ? "ready" : "loading";
+let publishedAdventures = [];
+let publishedFilm = {published:demo,url:"",caption:""};
 let adminKey = "";
 let bridge;
 const photoCache = new Map();
 let runningPhotos = 0;
+const adventurePhotos = new Map();
 const photoQueue = [];
 function pumpPhotos() {
   while (runningPhotos < 4 && photoQueue.length) {
     const job = photoQueue.shift();
     runningPhotos++;
-    call("photo", {id:job.id}).then(job.resolve, job.reject).finally(() => { runningPhotos--; pumpPhotos(); });
+    call(job.action || "photo", job.payload || {id:job.id}).then(job.resolve, job.reject).finally(() => { runningPhotos--; pumpPhotos(); });
   }
 }
 
@@ -132,7 +136,7 @@ function connect() {
   });
 }
 async function call(action,payload = {}) {
-  if (demo) return localCall(action,payload);
+  if (demo) return demoRequest(action,payload);
   bridge ||= connect().catch(error => { bridge = undefined; throw error; });
   const {target,origin,nonce} = await bridge;
   const id = crypto.randomUUID();
@@ -150,33 +154,6 @@ async function call(action,payload = {}) {
     target.postMessage({type:"meti-call",id,nonce,action,payload},origin);
   });
 }
-function localCall(action,payload) {
-  const rows = JSON.parse(localStorage.getItem("meti-demo") || "[]");
-  const row = rows.find(item => item.id === payload.id);
-  const write = () => localStorage.setItem("meti-demo", JSON.stringify(rows));
-  if (action === "directory") {
-    const approved = rows.filter(item => item.status === "approved")
-      .map(({key,pdf,publish,invite,status,...publicProfile}) => publicProfile);
-    return {profiles:[...samples,...approved]};
-  }
-  if (action === "register" && row) {
-    if (row.key !== payload.key) throw new Error("Invalid key");
-    return {key:payload.key};
-  }
-  if (action === "register") { rows.push({...payload.data, id:payload.id, key:payload.key,status:"pending"}); write(); return {key:payload.key}; }
-  if (action === "adminList") return rows;
-  if (!row || (!action.startsWith("admin") && row.key !== payload.key)) throw new Error("Invalid key");
-  if (action === "getMine") return row;
-  if (action === "adminRemove") { rows.splice(rows.indexOf(row),1); write(); return {}; }
-  if (action === "adminApprove") { row.status = "approved"; write(); return {}; }
-  if (["update","adminUpdate"].includes(action)) {
-    const photo = payload.data.photo || row.photo;
-    Object.assign(row,payload.data,{photo,status:action === "update" ? "pending" : row.status});
-    write(); return {};
-  }
-  throw new Error("Invalid action");
-}
-
 function portraitSource(profile) {
   if (profile.photo) return Promise.resolve(profile.photo);
   if (!profile.hasPhoto) return Promise.resolve("");
@@ -237,9 +214,13 @@ async function refresh() {
   try {
     const result = await call("directory");
     profiles = result.profiles;
+    publishedAdventures = result.adventures || [];
+    publishedFilm = result.film;
     state = "ready";
   } catch { state = "failed"; }
   render();
+  renderStories();
+  renderFilm();
 }
 
 function el(tag,text,className) {
@@ -447,8 +428,7 @@ function handleForm(form, status, run) {
 function profileForm(profile = {}, mode = "register", key = "") {
   openDialog(t(mode === "register" ? "add" : mode === "adminUpdate" ? "modify" : "edit"));
   const isNew = mode === "register";
-  const id = profile.id || crypto.randomUUID();
-  key ||= isNew ? id+"."+crypto.randomUUID().replaceAll("-","") : "";
+  const id = profile.id;
   const form = el("form");
   if (demo && mode !== "adminUpdate") form.append(el("p",t("demoForm"),"hint"));
   const grid = el("div","","form-grid");
@@ -524,15 +504,10 @@ function profileForm(profile = {}, mode = "register", key = "") {
   form.append(socials,photoField,el("p",t("photoHint"),"hint"),crop,controls,
     field("publish",t("publicConsent"),{type:"checkbox",required:true,value:!isNew}),
     field("pdf",t("pdfConsent"),{type:"checkbox",value:profile.pdf}));
-  if (isNew) {
-    if (!demo) form.append(field("invite",lang === "ja" ? "招待コード" : "Cohort invitation code",{required:true,maxLength:100,type:"password"}));
-    const entry = field("draftKey",t("key"),{value:key});
-    $("input",entry).readOnly = true;
-    form.append(el("p",t("saveDraftKey"),"hint"),entry);
-  }
+  if (isNew && !demo) form.append(field("invite",t("cohortCode"),{required:true,maxLength:100,type:"password"}));
   const submit = button(t(isNew ? "send" : "save"),null,"primary"); submit.type = "submit";
   form.append(submit,status);
-  body.append(form);
+  body.append(form,button(t("backAccount"),() => mode === "adminUpdate" ? adminDashboard() : userDashboard()));
   handleForm(form,status,async fields => {
     if (file.files.length && !image) throw new Error("Photo not ready");
     const data = Object.fromEntries(["name","country","role","company","japaneseName","companyLogo","quote","city","prefecture","latitude","longitude",...Object.keys(social)].map(name => [name,fields.get(name).trim()]));
@@ -546,58 +521,9 @@ function profileForm(profile = {}, mode = "register", key = "") {
     await call(mode,{id,key,data});
     photoCache.delete(id);
     if (mode === "adminUpdate") { await adminDashboard(); void refresh(); return; }
-    openDialog(t("saved"));
-    const keyField = field("savedKey",t("key"),{value:key});
-    $("input",keyField).readOnly = true;
-    body.append(keyField,el("p",t("keyHint"),"hint"));
+    await userDashboard(t("saved"));
     void refresh();
   });
-}
-function keyForm(admin = false) {
-  openDialog(t(admin ? "admin" : "edit"));
-  if (admin && demo) { void adminDashboard(); return; }
-  const form = el("form");
-  const keyField = field("key",t(admin ? "adminKey" : "key"),{required:true,type:admin ? "password" : "text"});
-  const submit = button(t(admin ? "unlock" : "loadProfile"),null,"primary");
-  submit.type = "submit";
-  const status = el("p","","form-status"); status.setAttribute("role","status");
-  form.append(keyField,submit,status); body.append(form);
-  handleForm(form,status,async fields => {
-    const key = fields.get("key").trim();
-    if (admin) { adminKey = key; await adminDashboard(); return; }
-    const id = key.split(".")[0];
-    const profile = await call("getMine",{id,key});
-    profileForm(profile,"update",key);
-  });
-}
-
-async function adminDashboard() {
-  const records = await call("adminList",{key:adminKey});
-  openDialog(t("admin"));
-  const note = demo ? t("demoAdmin") : "";
-  if (note) body.append(el("p",note,"hint"));
-  body.append(el("p",records.length+" "+t("registrations"),"hint"));
-  for (const record of records) {
-    const row = el("article","","admin-row");
-    row.append(el("strong",record.name),el("p",record.company+" · "+t(record.status),"hint"));
-    const actions = el("div","","admin-actions");
-    const update = async action => {
-      if (action === "adminRemove" && !confirm(t("removeConfirm"))) return;
-      status.textContent = t("wait");
-      actions.querySelectorAll("button").forEach(item => { item.disabled = true; });
-      try {
-        await call(action,{id:record.id,key:adminKey});
-        photoCache.delete(record.id);
-        await adminDashboard();
-        void refresh();
-      } catch { status.textContent = t("error"); actions.querySelectorAll("button").forEach(item => { item.disabled = false; }); }
-    };
-    if (record.status !== "approved") actions.append(button(t("approve"),() => update("adminApprove"),"primary"));
-    actions.append(button(t("modify"),() => profileForm(record,"adminUpdate",adminKey)),button(t("remove"),() => update("adminRemove")));
-    const status = el("p","","form-status"); status.setAttribute("role","status");
-    row.append(actions,status); body.append(row);
-  }
-  if (!records.length) body.append(el("p",t("noEntries"),"hint"));
 }
 const prefectures = window.METI_PREFECTURES;
 const prefectureById = new Map(prefectures.map(pref => [pref.id,pref]));
@@ -797,12 +723,19 @@ let activeCity = "";
 let reelCursor = 0;
 const photoMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 let journalMoves = !photoMotion.matches;
+function allStories() {
+  return demo && !publishedAdventures.length ? window.METI_CONTENT.stories : publishedAdventures.map(story => ({
+    ...story,place:[story.city,story.city],topic:[story.topic,story.topic],
+    title:[story.title,story.title],text:[story.caption,story.caption]
+  }));
+}
 function cityStories() {
-  return window.METI_CONTENT.stories.filter(story => !activeCity || story.city === activeCity);
+  return allStories().filter(story => !activeCity || story.city === activeCity);
 }
 function storyImage(story) {
   const image = el("img");
-  image.src = story.image;
+  if (story.image) image.src = story.image;
+  else if (story.hasPhoto) showAdventurePhoto(image,story);
   image.alt = "";
   image.loading = "lazy";
   return image;
@@ -848,8 +781,10 @@ function renderStories() {
   list.replaceChildren();
   rail.replaceChildren();
   const column = lang === "ja" ? 1 : 0;
-  $("#journal-intro").textContent = t(window.METI_CONTENT.illustrated ? "adventureIntro" : "realAdventureIntro");
-  const cities = new Map(window.METI_CONTENT.stories.map(story => [story.city,lang === "ja" ? story.place[1] : story.city]));
+  const available = allStories();
+  $("#journal-intro").textContent = t(!available.length ? "noAdventures" : demo && !publishedAdventures.length ? "adventureIntro" : "realAdventureIntro");
+  const cities = new Map(available.map(story => [story.city,lang === "ja" ? story.place[1] : story.city]));
+  if (!cities.has(activeCity)) activeCity = "";
   for (const [city,name] of [["",t("allCities")],...cities]) {
     const tab = button(name,() => {
       activeCity = city;
@@ -963,9 +898,10 @@ function translate() {
   $("#map-reset").setAttribute("aria-label",t("fitMap"));
   $("#pref-filter").setAttribute("aria-label",t("prefecture"));
   renderStories();
+  renderFilm();
   render();
 }
-const actions = {join:() => profileForm(),edit:() => keyForm(),admin:() => keyForm(true)};
+const actions = {user:() => openAccount(),edit:() => openAccount(),admin:() => openAccount(true)};
 document.addEventListener("click",event => {
   const action = event.target.closest("[data-action]")?.dataset.action;
   if (action && actions[action]) actions[action]();

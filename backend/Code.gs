@@ -8,6 +8,8 @@ const HEADERS = {
   Photos:["id","fileId","updatedAt"],
   Messages:["id","message","updatedAt"],
   Admins:["keyHash","label","enabled"],
+  Accounts:["id","label","keyHash","status","updatedAt"],
+  Adventures:["id","ownerId","title","city","topic","caption","fileId","status","updatedAt"],
   Settings:["key","value"],
   Consent:["id","publish","poster","version","updatedAt","pdf"],
   Activity_Log:["time","id","action"]
@@ -76,7 +78,9 @@ function rpc(action,payload) {
   try {
     const request = payload || {};
     const lock = LockService.getScriptLock();
-    const mutates = ["register","update","adminUpdate","adminApprove","adminRemove"].includes(action);
+    const mutates = ["register","update","adminUpdate","adminApprove","adminRemove","adminCreate","adminAccess",
+      "adminRotate","userPlacement","userAdventureSave","userAdventureRemove","adminAdventureSave",
+      "adminAdventureReview","adminFilmSave"].includes(action);
     if (mutates) lock.waitLock(15000);
     try {
       return {ok:true,value:run_(action,request)};
@@ -145,13 +149,17 @@ function validate_(data) {
     result[key] = value;
   });
   if (!COUNTRY_CODES.split(" ").includes(result.country)) fail_("Choose a valid country or region.");
+  validatePlacement_(result);
+  return result;
+}
+function validatePlacement_(result) {
   if (!/^(?:0[1-9]|[1-3][0-9]|4[0-7])$/.test(result.prefecture)) fail_("Choose a valid prefecture.");
+  if (result.city.length > 90 || result.latitude.length > 20 || result.longitude.length > 20) fail_("Check placement details.");
   if (result.latitude || result.longitude) {
     const decimal = /^\d{2,3}(?:\.\d+)?$/;
     const lat = Number(result.latitude), lon = Number(result.longitude);
     if (!decimal.test(result.latitude) || !decimal.test(result.longitude) || lat < 24 || lat > 46 || lon < 122 || lon > 146) fail_("Enter both public office coordinates in Japan.");
   }
-  return result;
 }
 function photoBlob_(value,id) {
   if (typeof value !== "string" || value.length > 250000 || !/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(value)) fail_("Upload a cropped JPEG under 180 KB.");
@@ -165,7 +173,10 @@ function trash_(id) {
   catch (error) { console.error("Unable to trash portrait file: "+id); }
 }
 function run_(action,request) {
-  const allowed = ["directory","photo","register","getMine","update","adminList","adminUpdate","adminApprove","adminRemove"];
+  const accountActions = ["userHome","userPlacement","adventurePhoto","userAdventureSave","userAdventureRemove",
+    "userAdventurePhoto","adminDashboard","adminCreate","adminAccess","adminRotate","adminRemove",
+    "adminAdventureSave","adminAdventureReview","adminAdventurePhoto","adminPortrait","adminFilmSave"];
+  const allowed = ["directory","photo","register","getMine","update","adminList","adminUpdate","adminApprove",...accountActions];
   if (!allowed.includes(action)) fail_("Invalid action.");
   const db = tabs_();
   const isAdmin = action.startsWith("admin");
@@ -174,14 +185,20 @@ function run_(action,request) {
   if (isAdmin && (!key || !read_(db,"Admins").some(admin => admin.enabled === true && equals_(admin.keyHash,digest_(key))))) fail_("Invalid administrator key.");
 
   const interns = read_(db,"Interns");
+  const accounts = accountIndex_(db,interns);
   const consents = keyed_(read_(db,"Consent"));
   const photos = keyed_(read_(db,"Photos"));
   const settings = action === "register" ? Object.fromEntries(read_(db,"Settings").map(entry => [entry.key,entry.value])) : {};
-  const visible = intern => intern?.status === "approved" && consents.get(intern.id)?.publish === true;
+  const visible = intern => intern?.status === "approved" && accounts.get(intern.id)?.status === "active" && consents.get(intern.id)?.publish === true;
   const serialize = intern => public_(intern,photos.get(intern.id));
-  const editable = intern => ({...serialize(intern),pdf:consents.get(intern.id)?.pdf === true});
-  if (action === "directory") return {profiles:interns.filter(visible).map(serialize)};
+  const editable = intern => intern && intern.status !== "removed" ? ({...serialize(intern),status:intern.status,pdf:consents.get(intern.id)?.pdf === true}) : null;
+  if (action === "directory") {
+    const film = filmSettings_(db).film;
+    const adventures = read_(db,"Adventures").filter(story => story.status === "approved" && accounts.get(story.ownerId)?.status === "active").map(storyView_);
+    return {profiles:interns.filter(visible).map(serialize),adventures,film:film.published ? film : {published:false}};
+  }
   if (action === "adminList") return interns.filter(intern => intern.status !== "removed").map(intern => ({...editable(intern),status:intern.status}));
+  if (accountActions.includes(action)) return runAccount_(db,action,request,accounts,interns,photos,consents,editable);
 
   const id = String(request.id || "");
   if (!/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(id)) fail_("Invalid profile ID.");
@@ -194,11 +211,12 @@ function run_(action,request) {
   }
   const isNew = action === "register";
   const keyValid = key.startsWith(id+".") && /^[a-f\d]{32}$/i.test(key.split(".")[1] || "") && key.length === 69;
-  const owns = keyValid && equals_(intern?.keyHash,digest_(key));
+  const account = accounts.get(id);
+  const owns = keyValid && account?.status === "active" && equals_(account.keyHash,digest_(key));
   if (isNew && intern && owns && intern.status !== "removed") return {key};
   if (isNew) {
     const invite = typeof request.data?.invite === "string" ? request.data.invite.trim() : "";
-    if (!keyValid || intern || invite.length > 100 || !equals_(db.props.getProperty("INVITE_HASH"),digest_(invite))) fail_("Invalid registration details or invitation.");
+    if (!owns || intern || !invite || invite.length > 100 || !equals_(db.props.getProperty("INVITE_HASH"),digest_(invite))) fail_("An active user key and a valid cohort invitation are required.");
     if (String(settings.acceptingRegistrations).toLowerCase() !== "yes" || interns.filter(item => item.status !== "removed").length >= LIMIT) fail_("Registration is closed.");
   } else if (!intern || intern.status === "removed" || (!isAdmin && !owns)) {
     fail_("Profile or editing key not found.");
@@ -211,12 +229,6 @@ function run_(action,request) {
   if (action === "adminApprove") {
     if (previousConsent?.publish !== true) fail_("Publication consent is required.");
     write_(db,requests,"Interns",{...intern,status:"approved",updatedAt:now},intern.sheetRow);
-  } else if (action === "adminRemove") {
-    write_(db,requests,"Interns",{id,status:"removed",updatedAt:now},intern.sheetRow);
-    write_(db,requests,"Consent",{id,publish:false,poster:false,pdf:false,version:CONSENT_VERSION,updatedAt:now},previousConsent?.sheetRow);
-    const legacyMessage = read_(db,"Messages").find(record => record.id === id);
-    if (legacyMessage) write_(db,requests,"Messages",{id,updatedAt:now},legacyMessage.sheetRow);
-    fileId = "";
   } else {
     const data = validate_(request.data);
     if (isNew && !data.japaneseName) fail_("Enter the Japanese name.");
@@ -226,7 +238,7 @@ function run_(action,request) {
       fileId = DriveApp.getFolderById(db.props.getProperty("FOLDER_ID")).createFile(blob).getId();
     }
     write_(db,requests,"Interns",{
-      ...intern,...data,id,keyHash:isNew ? digest_(key) : intern.keyHash,status:action === "adminUpdate" ? intern.status : "pending",
+      ...intern,...data,id,status:action === "adminUpdate" ? intern.status : "pending",
       createdAt:intern?.createdAt || now,updatedAt:now
     },intern?.sheetRow);
     write_(db,requests,"Consent",{id,publish:true,poster:previousConsent?.poster === true,pdf:request.data.pdf === true,version:CONSENT_VERSION,updatedAt:now},previousConsent?.sheetRow);
@@ -499,3 +511,179 @@ const COUNTRY_NAMES = [
   ["ZM","Zambia","ザンビア"],
   ["ZW","Zimbabwe","ジンバブエ"]
 ];
+
+function textInput_(value) {
+  return typeof value === "string" ? value.trim() : "";
+}
+function validId_(id) {
+  return typeof id === "string" && /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(id);
+}
+function validUserKey_(id,key) {
+  return key.startsWith(id+".") && key.length === 69 && /^[a-f\d]{32}$/i.test(key.slice(37));
+}
+function userKey_(id) {
+  return id+"."+Utilities.getUuid().replace(/-/g,"");
+}
+function accountIndex_(db,interns) {
+  const accounts = keyed_(read_(db,"Accounts"));
+  for (const intern of interns) {
+    if (intern.status !== "removed" && intern.keyHash && !accounts.has(intern.id)) {
+      accounts.set(intern.id,{id:intern.id,label:intern.name,keyHash:intern.keyHash,status:"active"});
+    }
+  }
+  return accounts;
+}
+function commit_(db,action,id,now,writes) {
+  const requests = [];
+  for (const [tab,values,row] of writes) write_(db,requests,tab,values,row);
+  write_(db,requests,"Activity_Log",{id,time:now,action});
+  Sheets.Spreadsheets.batchUpdate({requests},db.id);
+}
+function provisionAccount_(db,accounts,request,now) {
+  const label = textInput_(request.label);
+  const id = String(request.id || "");
+  const key = String(request.accessKey || "");
+  if (!label || label.length > 90 || !validId_(id) || !validUserKey_(id,key)) fail_("Check the account name and access key.");
+  const previous = accounts.get(id);
+  if (previous) {
+    if (previous.status === "active" && equals_(previous.keyHash,digest_(key))) return {key};
+    fail_("Account ID already exists.");
+  }
+  if ([...accounts.values()].filter(item => item.status !== "removed").length >= LIMIT) fail_("The cohort account limit was reached.");
+  commit_(db,"adminCreate",id,now,[["Accounts",{id,label,keyHash:digest_(key),status:"active",updatedAt:now}]]);
+  return {key};
+}
+function removeAccount_(db,account,intern,photo,consent,adventures,now) {
+  const id = account.id;
+  const stories = adventures.filter(story => story.ownerId === id && story.status !== "removed");
+  const writes = [
+    ["Accounts",{id,status:"removed",updatedAt:now},account.sheetRow],
+    ...stories.map(story => ["Adventures",{id:story.id,status:"removed",updatedAt:now},story.sheetRow])
+  ];
+  if (intern) writes.push(["Interns",{id,status:"removed",updatedAt:now},intern.sheetRow]);
+  if (photo) writes.push(["Photos",{id,updatedAt:now},photo.sheetRow]);
+  if (consent) writes.push(["Consent",{id,publish:false,poster:false,pdf:false,version:CONSENT_VERSION,updatedAt:now},consent.sheetRow]);
+  const legacyMessage = read_(db,"Messages").find(record => record.id === id);
+  if (legacyMessage) writes.push(["Messages",{id,updatedAt:now},legacyMessage.sheetRow]);
+  commit_(db,"adminRemove",id,now,writes);
+  trash_(photo?.fileId);
+  stories.forEach(story => trash_(story.fileId));
+  return {};
+}
+function storedPhoto_(id) {
+  if (!id) fail_("Photo unavailable.");
+  return "data:image/jpeg;base64,"+Utilities.base64Encode(DriveApp.getFileById(id).getBlob().getBytes());
+}
+function storyView_(story) {
+  const {id,ownerId,title,city,topic,caption,status,updatedAt} = story;
+  return {id,ownerId,title,city,topic,caption,status,updatedAt,hasPhoto:Boolean(story.fileId)};
+}
+function manageAdventure_(db,action,request,account,adventures,now) {
+  const id = String(request.storyId || "");
+  if (!validId_(id)) fail_("Invalid adventure ID.");
+  const previous = adventures.find(item => item.id === id);
+  const isAdmin = action.startsWith("admin");
+  if (previous && (previous.status === "removed" || previous.ownerId !== account.id)) fail_("Adventure unavailable.");
+  if (action.endsWith("Photo")) return storedPhoto_(previous?.fileId);
+  if (action === "userAdventureRemove" || action === "adminAdventureReview") {
+    const status = isAdmin ? request.status : "removed";
+    if (!previous || !["approved","rejected","removed"].includes(status)) fail_("Adventure unavailable.");
+    if (status === "approved" && (!previous.fileId || account.status !== "active")) fail_("An active account and a photo are required.");
+    const next = status === "removed" ? {id,status,updatedAt:now} : {...previous,status,updatedAt:now};
+    commit_(db,action,id,now,[["Adventures",next,previous.sheetRow]]);
+    if (status === "removed") trash_(previous.fileId);
+    return {};
+  }
+  if (isAdmin && !previous) fail_("Adventure unavailable.");
+  if (!previous && adventures.filter(story => story.ownerId === account.id && story.status !== "removed").length >= 8) fail_("Each account can submit up to eight adventures.");
+  const limits = {title:80,city:70,topic:50,caption:500};
+  const data = Object.fromEntries(Object.entries(limits).map(([field,max]) => {
+    const value = textInput_(request.data?.[field]);
+    if (!value || Array.from(value).length > max) fail_("Check adventure text fields.");
+    return [field,value];
+  }));
+  if (!isAdmin && request.data?.consent !== true) fail_("Publication consent is required.");
+  let fileId = previous?.fileId || "";
+  if (request.data?.photo) {
+    fileId = DriveApp.getFolderById(db.props.getProperty("FOLDER_ID")).createFile(photoBlob_(request.data.photo,id)).getId();
+  }
+  if (!fileId) fail_("An adventure photo is required.");
+  const next = {id,ownerId:account.id,...data,fileId,status:isAdmin ? previous.status : "pending",updatedAt:now};
+  try {
+    commit_(db,action,id,now,[["Adventures",next,previous?.sheetRow]]);
+  } catch (error) {
+    if (fileId !== previous?.fileId) {
+      const values = Sheets.Spreadsheets.Values.get(db.id,"Adventures!A:G").values || [];
+      if (!values.some(row => row[0] === id && row[6] === fileId)) trash_(fileId);
+    }
+    throw error;
+  }
+  if (fileId !== previous?.fileId) trash_(previous?.fileId);
+  return {};
+}
+function filmSettings_(db) {
+  const row = read_(db,"Settings").find(item => item.key === "film");
+  return {row,film:row ? JSON.parse(row.value) : {published:true,url:"",caption:""}};
+}
+function saveFilm_(db,request,now) {
+  const url = textInput_(request.data?.url);
+  const caption = textInput_(request.data?.caption);
+  if (url.length > 1200 || (url && !/^https:\/\/[a-z\d][a-z\d.-]+(?::\d+)?(?:[/?#][^\s\\]*)?$/i.test(url))) fail_("Enter a direct HTTPS video URL.");
+  if (Array.from(caption).length > 300) fail_("Keep the caption under 300 characters.");
+  const film = {url,caption,published:request.data?.published === true};
+  commit_(db,"adminFilmSave","film",now,[["Settings",{key:"film",value:JSON.stringify(film)},filmSettings_(db).row?.sheetRow]]);
+  return film;
+}
+
+function runAccount_(db,action,request,accounts,interns,photos,consents,editable) {
+  const now = new Date().toISOString();
+  const needsAdventures = ["adventurePhoto","userHome","adminDashboard","adminRemove"].includes(action) || action.includes("Adventure");
+  const stories = needsAdventures ? read_(db,"Adventures") : [];
+  if (action === "adminDashboard") {
+    const byId = keyed_(interns);
+    return {
+      accounts:[...accounts.values()].filter(item => item.status !== "removed")
+        .map(item => ({id:item.id,label:item.label,status:item.status,profile:editable(byId.get(item.id))})),
+      adventures:stories.filter(story => story.status !== "removed")
+        .map(story => ({...storyView_(story),label:accounts.get(story.ownerId)?.label || ""})),
+      film:filmSettings_(db).film
+    };
+  }
+  if (action === "adminCreate") return provisionAccount_(db,accounts,request,now);
+  if (action === "adminFilmSave") return saveFilm_(db,request,now);
+  if (action === "adventurePhoto") {
+    const story = stories.find(item => item.id === request.storyId && item.status === "approved" && accounts.get(item.ownerId)?.status === "active");
+    return storedPhoto_(story?.fileId);
+  }
+
+  const id = String(request.id || "");
+  const account = accounts.get(id);
+  const key = String(request.key || "");
+  const isAdmin = action.startsWith("admin"); // run_ has already verified the administrator credential.
+  if (!validId_(id) || !account || account.status === "removed") fail_("Account unavailable.");
+  if (!isAdmin && (account.status !== "active" || !validUserKey_(id,key) || !equals_(account.keyHash,digest_(key)))) {
+    fail_("Account unavailable or key invalid.");
+  }
+  const intern = interns.find(item => item.id === id);
+  if (action === "adminPortrait") return storedPhoto_(photos.get(id)?.fileId);
+  if (action === "adminRemove") return removeAccount_(db,account,intern,photos.get(id),consents.get(id),stories,now);
+  if (action === "adminAccess" || action === "adminRotate") {
+    const nextKey = action === "adminRotate" ? userKey_(id) : "";
+    const status = action === "adminAccess" ? (request.enabled === true ? "active" : "suspended") : account.status;
+    const updated = {...account,status,keyHash:nextKey ? digest_(nextKey) : account.keyHash,updatedAt:now};
+    commit_(db,action,id,now,[["Accounts",updated,account.sheetRow]]);
+    return nextKey ? {key:nextKey} : {};
+  }
+  if (action === "userHome") {
+    return {label:account.label,profile:editable(intern),
+      adventures:stories.filter(story => story.ownerId === id && story.status !== "removed").map(storyView_)};
+  }
+  if (action === "userPlacement") {
+    if (!intern || intern.status === "removed") fail_("Create a profile first.");
+    const placement = Object.fromEntries(["prefecture","city","latitude","longitude"].map(field => [field,textInput_(request.data?.[field])]));
+    validatePlacement_(placement);
+    commit_(db,action,id,now,[["Interns",{...intern,...placement,status:"pending",updatedAt:now},intern.sheetRow]]);
+    return {};
+  }
+  return manageAdventure_(db,action,request,account,stories,now);
+}

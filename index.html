@@ -15,6 +15,7 @@
 <script src="content.js" defer></script>
 <script src="assets/japan-data.js" defer></script>
 <script src="assets/qrcode.js" defer></script>
+<script src="accounts.js" defer></script>
 <script src="app.js" defer></script>
 </head>
 <body>
@@ -23,7 +24,7 @@
 <nav aria-label="Main navigation">
 <a href="#home" data-t="home">Home</a><a href="#map" data-t="map">Internship Map</a><a href="#yearbook" data-t="directory">Yearbook</a><a href="#adventures" data-t="adventures">Adventures</a><a href="#farewell" data-t="farewell">Japan, Together</a>
 </nav>
-<div class="header-actions"><button class="icon-button language" id="language" type="button" aria-label="Switch language">EN <span>·</span> 日</button></div>
+<div class="header-actions"><button class="icon-button language" id="language" type="button" aria-label="Switch language">EN <span>·</span> 日</button><button class="button secondary" data-action="user"><span data-icon="users"></span><span data-t="userAccount">User account</span></button></div>
 </div></header>
 <main>
 <div class="page" id="home" data-page>
@@ -82,6 +83,7 @@
 <section class="page shell inner-page" id="farewell" data-page hidden>
 <div class="page-header"><div class="eyebrow section-label"><i></i><span data-t="farewellKicker">THE COHORT IN MOTION</span></div><h2 tabindex="-1" data-t="farewellTitle">Japan, <em>Together.</em></h2><p data-t="farewellText">Weekend trips, winter festivals, meals with colleagues and friendships found along the way.</p></div>
 <figure class="film-frame"><video id="farewell-video" controls controlslist="nodownload" disableremoteplayback playsinline preload="none" poster="assets/fuji-night.webp" aria-label="Japan, Together"><source src="assets/farewell.mp4" type="video/mp4"><track kind="captions" src="assets/farewell.vtt" srclang="en" label="English"></video><figcaption id="film-caption" data-t="filmNote">Illustrated edition · Merry Christmas and Happy New Year.</figcaption></figure>
+<p id="film-unavailable" class="empty" data-t="filmUnavailable" hidden>Japan, Together is awaiting publication.</p>
 </section>
 </main>
 <footer class="shell footer"><div><a class="brand" href="#home"><img src="assets/sakura.svg" alt=""><span>METI CONNECT <b>2026</b></span></a><p data-t="credit">A participant-run yearbook for the November–December cohort.</p></div><div class="footer-links"><a id="official" href="https://internshipprogram.go.jp/english/" data-t="official">Official program ↗</a><button data-action="admin" data-t="admin">Admin</button></div></footer>

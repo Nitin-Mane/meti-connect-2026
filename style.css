@@ -262,3 +262,10 @@ form .check{display:flex;gap:8px;align-items:start}
 @media(max-width:790px){#map.shell{width:calc(100% - 34px)}.map-layout{grid-template-columns:1fr}.atlas svg#atlas-japan{min-height:max(390px,69vw)}.adventure-grid,.reel{grid-template-columns:repeat(2,minmax(0,1fr))}.story{display:block}.story img{aspect-ratio:4/3}.reel-feature{min-height:190px}}
 @media(max-width:440px){.atlas svg#atlas-japan{min-height:355px}.reel-feature{min-height:147px}.reel-feature .icon{width:13px}.reel-caption .eyebrow{font-size:9px}.story h3{font-size:20px}.story div{padding:12px}.story-media img{min-height:105px}.placement-profile{grid-template-columns:95px 1fr}.business-card{grid-template-columns:minmax(0,23%) minmax(0,1fr) clamp(68px,23vw,96px);gap:8px;padding:9px}.business-copy .eyebrow{font-size:8px;letter-spacing:.1em}.business-copy .company-mark{width:23px;height:23px}.business-copy .country-flag{width:20px;height:15px}}
 @media(prefers-reduced-motion:reduce){.winter-mist{display:none}.hero-art{translate:none}}
+.account-top,.account-tabs{display:flex;align-items:center;gap:8px;margin-bottom:13px}
+.account-top{justify-content:space-between}
+.account-tabs{flex-wrap:wrap}
+.account-tabs .button[aria-pressed=true]{background:#422239;border-color:#ac5a76;color:#ffdfdf}
+.account-box{display:grid;justify-items:start;gap:8px;padding:12px;border:1px solid var(--line);border-radius:8px;margin-top:8px}
+#dialog-body > form + button{margin-top:10px}
+#dialog-body > label:has(.key-value){display:block;margin:10px 0}
