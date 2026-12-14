@@ -7,8 +7,8 @@ const HEADERS = {
   Countries:["code","nameEn","nameJa","flag"],
   Photos:["id","fileId","updatedAt"],
   Messages:["id","message","updatedAt"],
-  Admins:["keyHash","label","enabled"],
-  Accounts:["id","label","keyHash","status","updatedAt"],
+  Admins:["keyHash","label","enabled","email"],
+  Accounts:["id","label","keyHash","status","updatedAt","email"],
   Adventures:["id","ownerId","title","city","topic","caption","fileId","status","updatedAt"],
   Settings:["key","value"],
   Consent:["id","publish","poster","version","updatedAt","pdf"],
@@ -43,7 +43,9 @@ function setup_() {
     countrySheet.getRange(2,1,values.length,4).setValues(values);
   }
   if (!props.getProperty("INVITE_HASH")) rotateInvitation_();
-  if (sheet.getSheetByName("Admins").getLastRow() === 1) addAdmin_();
+  const adminEmail = emailInput_(props.getProperty("ADMIN_EMAIL"));
+  if (adminEmail && !read_(tabs_(),"Admins").some(admin => admin.enabled === true && admin.email === adminEmail)) addAdmin_();
+  if (!adminEmail) console.log("Set the ADMIN_EMAIL script property, then run setup_ again to issue the administrator password.");
   console.log("Spreadsheet: "+sheet.getUrl());
   console.log("Drive: https://drive.google.com/drive/folders/"+props.getProperty("FOLDER_ID"));
 }
@@ -53,10 +55,16 @@ function newSecret_() {
 }
 
 function addAdmin_() {
+  const db = tabs_();
+  const email = emailInput_(db.props.getProperty("ADMIN_EMAIL"));
+  if (!email) fail_("Set ADMIN_EMAIL in Script Properties.");
+  const existing = read_(db,"Admins").find(admin => admin.email === email);
   const key = newSecret_();
-  const tab = tabs_().sheet.getSheetByName("Admins");
-  tab.appendRow([digest_(key),"Yearbook administrator",true]);
-  console.log("Administrator key (store privately): "+key);
+  const requests = [];
+  write_(db,requests,"Admins",{keyHash:digest_(key),label:"Yearbook administrator",enabled:true,email},existing?.sheetRow);
+  Sheets.Spreadsheets.batchUpdate({requests},db.id);
+  console.log("Administrator email: "+email);
+  console.log("Administrator password (store privately): "+key);
 }
 
 function rotateInvitation_() {
@@ -79,7 +87,7 @@ function rpc(action,payload) {
     const request = payload || {};
     const lock = LockService.getScriptLock();
     const mutates = ["register","update","adminUpdate","adminApprove","adminRemove","adminCreate","adminAccess",
-      "adminRotate","userPlacement","userAdventureSave","userAdventureRemove","adminAdventureSave",
+      "adminRotate","adminEmail","userPlacement","userAdventureSave","userAdventureRemove","adminAdventureSave",
       "adminAdventureReview","adminFilmSave"].includes(action);
     if (mutates) lock.waitLock(15000);
     try {
@@ -174,18 +182,34 @@ function trash_(id) {
 }
 function run_(action,request) {
   const accountActions = ["userHome","userPlacement","adventurePhoto","userAdventureSave","userAdventureRemove",
-    "userAdventurePhoto","adminDashboard","adminCreate","adminAccess","adminRotate","adminRemove",
+    "userAdventurePhoto","adminDashboard","adminCreate","adminAccess","adminRotate","adminEmail","adminRemove",
     "adminAdventureSave","adminAdventureReview","adminAdventurePhoto","adminPortrait","adminFilmSave"];
-  const allowed = ["directory","photo","register","getMine","update","adminList","adminUpdate","adminApprove",...accountActions];
+  const allowed = ["directory","photo","register","getMine","update","adminList","adminUpdate","adminApprove",
+    "adminSignIn","userSignIn",...accountActions];
   if (!allowed.includes(action)) fail_("Invalid action.");
   const db = tabs_();
   const isAdmin = action.startsWith("admin");
   const key = String(request.key || "");
   if (key.length > 100) fail_("Invalid key.");
-  if (isAdmin && (!key || !read_(db,"Admins").some(admin => admin.enabled === true && equals_(admin.keyHash,digest_(key))))) fail_("Invalid administrator key.");
+  if (isAdmin) {
+    const email = action === "adminSignIn" ? emailInput_(request.email) : "";
+    const hashed = key && digest_(key);
+    const verified = hashed && read_(db,"Admins").some(admin => admin.enabled === true &&
+      (action !== "adminSignIn" || Boolean(email && admin.email === email)) && equals_(admin.keyHash,hashed));
+    if (!verified) fail_("Email or password is incorrect.");
+    if (action === "adminSignIn") return {};
+  }
 
   const interns = read_(db,"Interns");
   const accounts = accountIndex_(db,interns);
+  if (action === "userSignIn") {
+    const email = emailInput_(request.email);
+    const account = email && [...accounts.values()].find(item => item.status === "active" && item.email === email);
+    if (!account || !/^[a-f\d]{32}$/i.test(key) || !equals_(account.keyHash,digest_(account.id+"."+key))) {
+      fail_("Email or password is incorrect.");
+    }
+    return {id:account.id};
+  }
   const consents = keyed_(read_(db,"Consent"));
   const photos = keyed_(read_(db,"Photos"));
   const settings = action === "register" ? Object.fromEntries(read_(db,"Settings").map(entry => [entry.key,entry.value])) : {};
@@ -515,6 +539,17 @@ const COUNTRY_NAMES = [
 function textInput_(value) {
   return typeof value === "string" ? value.trim() : "";
 }
+function emailInput_(value) {
+  const email = textInput_(value).toLowerCase();
+  return email.length <= 254 && /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(email) ? email : "";
+}
+function availableEmail_(accounts,value,id) {
+  const email = emailInput_(value);
+  if (!email || [...accounts.values()].some(item => item.id !== id && item.status !== "removed" && item.email === email)) {
+    fail_("Enter a unique email address.");
+  }
+  return email;
+}
 function validId_(id) {
   return typeof id === "string" && /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(id);
 }
@@ -542,16 +577,17 @@ function commit_(db,action,id,now,writes) {
 function provisionAccount_(db,accounts,request,now) {
   const label = textInput_(request.label);
   const id = String(request.id || "");
+  const email = availableEmail_(accounts,request.email,id);
   const key = String(request.accessKey || "");
   if (!label || label.length > 90 || !validId_(id) || !validUserKey_(id,key)) fail_("Check the account name and access key.");
   const previous = accounts.get(id);
   if (previous) {
-    if (previous.status === "active" && equals_(previous.keyHash,digest_(key))) return {key};
+    if (previous.status === "active" && previous.email === email && equals_(previous.keyHash,digest_(key))) return {key,email};
     fail_("Account ID already exists.");
   }
   if ([...accounts.values()].filter(item => item.status !== "removed").length >= LIMIT) fail_("The cohort account limit was reached.");
-  commit_(db,"adminCreate",id,now,[["Accounts",{id,label,keyHash:digest_(key),status:"active",updatedAt:now}]]);
-  return {key};
+  commit_(db,"adminCreate",id,now,[["Accounts",{id,label,keyHash:digest_(key),status:"active",updatedAt:now,email}]]);
+  return {key,email};
 }
 function removeAccount_(db,account,intern,photo,consent,adventures,now) {
   const id = account.id;
@@ -643,7 +679,7 @@ function runAccount_(db,action,request,accounts,interns,photos,consents,editable
     const byId = keyed_(interns);
     return {
       accounts:[...accounts.values()].filter(item => item.status !== "removed")
-        .map(item => ({id:item.id,label:item.label,status:item.status,profile:editable(byId.get(item.id))})),
+        .map(item => ({id:item.id,label:item.label,email:item.email || "",status:item.status,profile:editable(byId.get(item.id))})),
       adventures:stories.filter(story => story.status !== "removed")
         .map(story => ({...storyView_(story),label:accounts.get(story.ownerId)?.label || ""})),
       film:filmSettings_(db).film
@@ -667,12 +703,17 @@ function runAccount_(db,action,request,accounts,interns,photos,consents,editable
   const intern = interns.find(item => item.id === id);
   if (action === "adminPortrait") return storedPhoto_(photos.get(id)?.fileId);
   if (action === "adminRemove") return removeAccount_(db,account,intern,photos.get(id),consents.get(id),stories,now);
+  if (action === "adminEmail") {
+    const email = availableEmail_(accounts,request.email,id);
+    commit_(db,action,id,now,[["Accounts",{...account,email,updatedAt:now},account.sheetRow]]);
+    return {};
+  }
   if (action === "adminAccess" || action === "adminRotate") {
     const nextKey = action === "adminRotate" ? userKey_(id) : "";
     const status = action === "adminAccess" ? (request.enabled === true ? "active" : "suspended") : account.status;
     const updated = {...account,status,keyHash:nextKey ? digest_(nextKey) : account.keyHash,updatedAt:now};
     commit_(db,action,id,now,[["Accounts",updated,account.sheetRow]]);
-    return nextKey ? {key:nextKey} : {};
+    return nextKey ? {key:nextKey,email:account.email || ""} : {};
   }
   if (action === "userHome") {
     return {label:account.label,profile:editable(intern),

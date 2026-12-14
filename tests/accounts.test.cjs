@@ -46,7 +46,7 @@ function service() {
   Object.entries(vm.runInContext("HEADERS",context)).forEach(([name,header],index)=>{
     tables[name] = [header]; ids[name] = index;
   });
-  tables.Admins.push([digest("admin-secret"),"Test administrator",true]);
+  tables.Admins.push([digest("admin-secret"),"Test administrator",true,"admin@example.com"]);
   tables.Settings.push(["acceptingRegistrations","yes"]);
   return {call:(action,request)=>context.rpc(action,request),tables,drive,digest};
 }
@@ -54,7 +54,8 @@ const portrait = "data:image/jpeg;base64,"+Buffer.from([255,216,255,217]).toStri
 const admin = {key:"admin-secret"};
 function user(label) {
   const id = crypto.randomUUID();
-  return {id,label,key:id+"."+crypto.randomUUID().replaceAll("-","")};
+  const password = crypto.randomUUID().replaceAll("-","");
+  return {id,label,email:label.toLowerCase()+"@example.com",password,key:id+"."+password};
 }
 const profile = {name:"Test Intern",japaneseName:"Test Kana",role:"Design",company:"Host Co",country:"IN",prefecture:"13",
   city:"Tokyo",quote:"Example",publish:true,photo:portrait,invite:"cohort-invite"};
@@ -63,8 +64,28 @@ function expect(result) {
   return result.value;
 }
 function provision(call,person) {
-  expect(call("adminCreate",{...admin,id:person.id,label:person.label,accessKey:person.key}));
+  expect(call("adminCreate",{...admin,id:person.id,label:person.label,email:person.email,accessKey:person.key}));
 }
+
+test("email and password sign in to the correct role and stay out of the public directory",()=>{
+  const {call} = service();
+  const participant = user("Part");
+  provision(call,participant);
+  expect(call("adminSignIn",{...admin,email:"ADMIN@example.com"}));
+  assert.equal(call("adminSignIn",{...admin,email:participant.email}).ok,false);
+  assert.equal(call("userSignIn",{email:participant.email,key:"wrong"}).ok,false);
+  assert.equal(expect(call("userSignIn",{email:participant.email,key:participant.password})).id,participant.id);
+  const duplicate = user("Other");
+  assert.equal(call("adminCreate",{...admin,id:duplicate.id,label:duplicate.label,email:participant.email,accessKey:duplicate.key}).ok,false);
+  expect(call("adminEmail",{...admin,id:participant.id,email:"changed@example.com"}));
+  assert.equal(call("userSignIn",{email:participant.email,key:participant.password}).ok,false);
+  expect(call("register",{...participant,data:profile}));
+  expect(call("adminApprove",{...admin,id:participant.id}));
+  assert.equal(expect(call("directory")).profiles[0].email,undefined);
+  const {key} = expect(call("adminRotate",{...admin,id:participant.id}));
+  assert.equal(call("userSignIn",{email:"changed@example.com",key:participant.password}).ok,false);
+  expect(call("userSignIn",{email:"changed@example.com",key:key.split(".")[1]}));
+});
 
 test("account creation retains the invitation and isolates admin and participant duties",()=>{
   const {call,tables,digest} = service();

@@ -16,18 +16,23 @@ With the Apps Script endpoint empty, demo profiles and additions saved in the cu
 ## Setup on Apps Script, Sheets and Drive
 
 1. Open [Apps Script](https://script.google.com/) with the Google account that will own the yearbook. Create a standalone script, add [Code.gs](backend/Code.gs) and the HTML file [Bridge](backend/Bridge.html). Enable the manifest editor and use [appsscript.json](backend/appsscript.json), which adds the advanced Google Sheets service. Enable the Sheets API in Cloud Console if using a standard Cloud project. [Advanced services](https://developers.google.com/apps-script/guides/services/advanced)
-2. Set `WEBSITE_ORIGINS` in `Code.gs` to the final METI site origin without a path. Run `setup_` from the editor. It creates the `METI_Connect_2026` spreadsheet and private Drive folder and, for a fresh install, logs the administrator key and registration invitation. Run it again after upgrading an existing installation to add the yearbook columns while preserving prior rows.
-3. Keep the spreadsheet and Drive folder restricted. Share the invitation code with the cohort and keep the admin key private. `rotateInvitation_` and `addAdmin_` issue replacements. Change `acceptingRegistrations` in **Settings** to `no` to pause first-time profile submissions.
+2. Set `WEBSITE_ORIGINS` in `Code.gs` to the final METI site origin without a path. In Apps Script **Project Settings → Script Properties**, set `ADMIN_EMAIL` to the administrator's email. Run `setup_` from the editor. It creates the `METI_Connect_2026` spreadsheet and private Drive folder and logs the initial administrator email and generated password and the cohort invitation. Run it again after upgrading an existing installation to add the new columns while preserving prior rows.
+3. Keep the spreadsheet and Drive folder restricted. Share the invitation code with the cohort and keep the administrator password private. `rotateInvitation_` replaces the invitation. `addAdmin_` issues or replaces the password for the configured `ADMIN_EMAIL`. Change `acceptingRegistrations` in **Settings** to `no` to pause first-time profile submissions.
 4. Deploy the web app as the owner with **Anyone** access. Set the resulting HTTPS URL ending in `/exec` in [config.js](config.js). Update the deployment version after Apps Script changes. [Apps Script web apps](https://developers.google.com/apps-script/guides/web)
-5. Test both roles in a private browser session. In **Admin**, create an account for a fictional participant. Sign in with its user key, enter the cohort invitation code when creating the profile, then submit the profile and an adventure. Approve both from Admin, verify the public pages, and delete the test account.
+5. Test both roles in a private browser session. In **Admin**, create an account for a fictional participant. Sign in with its email and password, enter the cohort invitation code when creating the profile, then submit the profile and an adventure. Approve both from Admin, verify the public pages, and delete the test account.
 
 ## Admin and User accounts
 
-- **Admin** in the footer opens the administrator workspace. An admin can issue individual user keys, suspend or restore access, replace a lost user key, review and edit profiles and adventure submissions, and delete accounts. Suspension hides the account's published content until restored. Deletion revokes the key, clears the profile, placement, and adventure records, and sends their uploaded images to Drive Trash. The audit log retains IDs and actions.
-- **User account** in the header opens the participant workspace. Users sign in with a private admin-issued key. They can create or edit their own yearbook profile, update their map placement, and submit, edit, or delete up to eight adventures. Each adventure includes a photo, title, city, topic, and caption. Participant edits return to moderation. An existing profile editing key can sign in until an admin replaces it.
+- **Admin** in the footer opens the administrator workspace. An admin creates user accounts with an email and generated password, suspends or restores access, replaces lost passwords, reviews profiles and adventures, and deletes accounts. Suspension hides the account's published content until restored. Deletion revokes access, clears the account's content, and sends uploaded images to Drive Trash.
+- **User account** in the header opens the participant workspace. Users sign in with their email and admin-issued password to edit their profile, map placement and adventure posts. To migrate an existing key-based account, the admin assigns an email and resets the participant's password.
 - **Japan, Together** is managed from the Admin workspace. Admins set its caption, choose the bundled film or a direct HTTPS video file, and control publication. Film publication controls the public page. The separately hosted video retains its own access settings.
 
-In browser-only demo mode, sign in to **Admin** with `meti-demo-admin` and provision a fictional user. This demo credential works only in the browser demo. Live user and administrator keys are checked by Apps Script, stored as hashes, and held in browser memory while signed in. The optional PDF consent remains in **Consent**, separate from public profile approval.
+| Browser demo role | Email | Password |
+| --- | --- | --- |
+| Admin | `admin@meti.example` | `MetiDemoAdmin2026!` |
+| User | `intern@meti.example` | `MetiDemoIntern2026!` |
+
+The credentials above work in browser-only demo mode with an empty endpoint in `config.js`. Live accounts use generated passwords checked by Apps Script and stored as hashes. Account emails stay in the private administration data.
 
 ## Standalone GitHub Pages address
 

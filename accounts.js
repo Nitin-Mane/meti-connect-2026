@@ -2,19 +2,19 @@
 
 const accountWords = {
   userAccount:["User account","ユーザーアカウント"],adminAccount:["Admin account","管理者アカウント"],
-  userKey:["User access key","ユーザーアクセスキー"],signIn:["Sign in","サインイン"],signOut:["Sign out","サインアウト"],
+  email:["Email address","メールアドレス"],password:["Password","パスワード"],signIn:["Sign in","サインイン"],signOut:["Sign out","サインアウト"],
   cohortCode:["Cohort invitation code","招待コード"],
-  userSignInHint:["Use the private key issued by your yearbook admin.","年鑑の管理者から発行されたキーを使用してください。"],
-  accountError:["The account is unavailable or the key is incorrect.","アカウントまたはキーを確認してください。"],
-  demoKeyHint:["Browser demo · admin key: meti-demo-admin. Use fictional details only.","ブラウザーデモ · 管理者キー: meti-demo-admin。架空の情報のみ使用してください。"],
+  userSignInHint:["Use the email and password issued by your yearbook admin.","年鑑の管理者から発行されたメールアドレスとパスワードを使用してください。"],
+  accountError:["The account is unavailable or the email and password are incorrect.","アカウントまたはメールアドレスとパスワードを確認してください。"],
+  demoSignIn:["Browser demo","ブラウザーデモ"],
   manageUsers:["Users","ユーザー管理"],profileSettings:["Profile and yearbook","プロフィールと年鑑"],
   createProfile:["Create profile","プロフィール作成"],missingProfile:["Create your profile before editing its placement.","研修先を編集する前にプロフィールを作成してください。"],
   profileAwaiting:["Profile and placement changes go to the admin for review.","プロフィールと研修先の変更は管理者が審査します。"],
   accountLabel:["Account name","アカウント名"],issueUser:["Create user account","ユーザーアカウントを作成"],
-  keyIssued:["User key issued","ユーザーキーを発行しました"],shareUserKey:["Give this key privately to this participant. The dashboard cannot recover it later.","このキーを本人に個別に共有してください。後から確認することはできません。"],
+  keyIssued:["User sign-in details","ユーザーのログイン情報"],shareUserKey:["Share the email and password privately with this participant. The dashboard only shows the password when issued.","メールアドレスとパスワードを本人に個別に共有してください。パスワードは発行時のみ表示されます。"],
   activeAccount:["Active","有効"],suspendedAccount:["Suspended","停止中"],suspend:["Suspend access","アクセス停止"],
-  restore:["Restore access","アクセス再開"],replaceKey:["Replace access key","アクセスキーを再発行"],
-  replaceKeyConfirm:["Replace this access key? Their old key will stop working immediately.","アクセスキーを再発行しますか？旧キーはすぐに無効になります。"],
+  restore:["Restore access","アクセス再開"],replaceKey:["Reset password","パスワードを再発行"],editEmail:["Edit email","メールアドレスを編集"],
+  replaceKeyConfirm:["Reset this password? Their old password will stop working immediately.","パスワードを再発行しますか？旧パスワードはすぐに無効になります。"],
   deleteAccount:["Delete account","アカウントを削除"],
   deleteAccountConfirm:["Delete this account, profile, placement, and adventure submissions?","アカウント、プロフィール、研修先、投稿を削除しますか？"],
   noProfile:["Profile not created","プロフィール未作成"],reviewProfile:["Review profile","プロフィールを確認"],backAccount:["Back to account","アカウントへ戻る"],
@@ -31,6 +31,8 @@ const accountWords = {
 };
 
 let userSession = null;
+const DEMO_ADMIN = {email:"admin@meti.example",password:"MetiDemoAdmin2026!"};
+const DEMO_USER = {email:"intern@meti.example",password:"MetiDemoIntern2026!",id:"8ec983e7-84e8-4ee1-8fe2-7891771ec161"};
 
 function formStatus() {
   const status = el("p","","form-status");
@@ -56,25 +58,29 @@ function openAccount(admin = false) {
   if (!admin && userSession) { void userDashboard(); return; }
   openDialog(t(admin ? "adminAccount" : "userAccount"));
   const form = el("form");
-  const keyField = field("key",t(admin ? "adminKey" : "userKey"),{required:true,type:"password",maxLength:100});
-  const input = $("input",keyField);
-  input.autocomplete = "off";
-  input.autocapitalize = "none";
-  input.spellcheck = false;
-  if (admin && demo) form.append(el("p",t("demoKeyHint"),"hint"));
-  else if (!admin) form.append(el("p",t("userSignInHint"),"hint"));
+  const emailField = field("email",t("email"),{required:true,type:"email",maxLength:254});
+  const passwordField = field("password",t("password"),{required:true,type:"password",maxLength:100});
+  Object.assign($("input",emailField),{autocomplete:"username",autocapitalize:"none",spellcheck:false});
+  $("input",passwordField).autocomplete = "current-password";
+  if (demo) {
+    const example = admin ? DEMO_ADMIN : DEMO_USER;
+    form.append(el("p",t("demoSignIn")+" · "+example.email+" / "+example.password,"hint"));
+  } else if (!admin) form.append(el("p",t("userSignInHint"),"hint"));
   const status = formStatus();
-  form.append(keyField,submitButton(t("signIn")),status);
+  form.append(emailField,passwordField,submitButton(t("signIn")),status);
   body.append(form);
   handleForm(form,status,async fields => {
-    const key = fields.get("key").trim();
+    const email = fields.get("email").trim().toLowerCase();
+    const password = fields.get("password");
     try {
       if (admin) {
-        const data = await call("adminDashboard",{key});
-        adminKey = key;
+        await call("adminSignIn",{email,key:password});
+        const data = await call("adminDashboard",{key:password});
+        adminKey = password;
         await adminDashboard("users",data);
       } else {
-        const id = key.split(".")[0];
+        const {id} = await call("userSignIn",{email,key:password});
+        const key = id+"."+password;
         const data = await call("userHome",{id,key});
         userSession = {id,key};
         await userDashboard("","profile",data);
@@ -173,20 +179,33 @@ function issueAccountForm() {
   const id = crypto.randomUUID();
   const accessKey = id+"."+crypto.randomUUID().replaceAll("-","");
   const status = formStatus();
-  form.append(field("label",t("accountLabel"),{required:true,maxLength:90}),submitButton(t("issueUser")),status);
+  form.append(field("label",t("accountLabel"),{required:true,maxLength:90}),
+    field("email",t("email"),{required:true,type:"email",maxLength:254}),submitButton(t("issueUser")),status);
   body.append(form,button(t("backAccount"),() => adminDashboard()));
   handleForm(form,status,async fields => {
-    const result = await call("adminCreate",{key:adminKey,id,accessKey,label:fields.get("label").trim()});
-    showIssuedKey(result.key);
+    const result = await call("adminCreate",{key:adminKey,id,accessKey,label:fields.get("label").trim(),email:fields.get("email").trim()});
+    showIssuedKey(result.email,result.key);
   });
 }
-function showIssuedKey(key) {
+function showIssuedKey(email,key) {
   openDialog(t("keyIssued"));
-  const value = field("issuedKey",t("userKey"),{value:key});
-  const input = $("input",value);
-  input.className = "key-value";
-  input.readOnly = true;
-  body.append(el("p",t("shareUserKey"),"hint"),value,button(t("backAccount"),() => adminDashboard()));
+  const fields = [
+    field("issuedEmail",t("email"),{value:email}),field("issuedPassword",t("password"),{value:key.slice(key.indexOf(".")+1)})
+  ];
+  for (const field of fields) Object.assign($("input",field),{className:"key-value",readOnly:true});
+  body.append(el("p",t("shareUserKey"),"hint"),...fields,button(t("backAccount"),() => adminDashboard()));
+}
+function accountEmailForm(account) {
+  openDialog(t("editEmail"));
+  const form = el("form");
+  const status = formStatus();
+  form.append(field("email",t("email"),{required:true,type:"email",maxLength:254,value:account.email}),
+    submitButton(t("save")),status);
+  body.append(form,button(t("backAccount"),() => adminDashboard()));
+  handleForm(form,status,async fields => {
+    await call("adminEmail",{id:account.id,key:adminKey,email:fields.get("email").trim()});
+    await adminDashboard();
+  });
 }
 function actionRunner(row,controls,status,work) {
   return async () => {
@@ -205,9 +224,10 @@ function adminAccountRow(account) {
   const status = formStatus();
   const profile = account.profile;
   row.append(el("strong",account.label),el("p",[
+    account.email,
     t(account.status === "active" ? "activeAccount" : "suspendedAccount"),
     profile ? profile.name+" · "+t(profile.status) : t("noProfile")
-  ].join(" · "),"hint"));
+  ].filter(Boolean).join(" · "),"hint"));
   function manage(action,extra = {},check = "") {
     return async () => {
       if (check && !confirm(t(check))) return;
@@ -215,7 +235,7 @@ function adminAccountRow(account) {
         const result = await call(action,{key:adminKey,id:account.id,...extra});
         photoCache.delete(account.id);
         adventurePhotos.clear();
-        if (result.key) showIssuedKey(result.key);
+        if (result.key && result.email) showIssuedKey(result.email,result.key);
         else await adminDashboard();
         void refresh();
       })();
@@ -225,10 +245,11 @@ function adminAccountRow(account) {
     actions.append(button(t("reviewProfile"),() => adminProfileReview(profile)),button(t("modify"),() => profileForm(profile,"adminUpdate",adminKey)));
     if (profile.status !== "approved") actions.append(button(t("approve"),manage("adminApprove"),"primary"));
   }
-  actions.append(button(t(account.status === "active" ? "suspend" : "restore"),
+  actions.append(button(t("editEmail"),() => accountEmailForm(account)),
+    button(t(account.status === "active" ? "suspend" : "restore"),
     manage("adminAccess",{enabled:account.status !== "active"})),
-    button(t("replaceKey"),manage("adminRotate",{},"replaceKeyConfirm")),
     button(t("deleteAccount"),manage("adminRemove",{},"deleteAccountConfirm")));
+  if (account.email) actions.append(button(t("replaceKey"),manage("adminRotate",{},"replaceKeyConfirm")));
   row.append(actions,status);
   return row;
 }
@@ -400,15 +421,26 @@ function adventureForm(story = {},admin = false) {
 
 /* Demo credentials and records are intentionally local and are never used in live mode. */
 function demoRequest(action,request) {
-  const storage = "meti-account-demo";
+  const storage = "meti-account-demo-v2";
   const state = JSON.parse(localStorage.getItem(storage) || "null") || (() => {
-    const profiles = JSON.parse(localStorage.getItem("meti-demo") || "[]");
-    return {profiles,accounts:profiles.map(item => ({id:item.id,label:item.name,key:item.key,status:"active"})),
-      adventures:[],film:{published:true,url:"",caption:""}};
+    const previous = JSON.parse(localStorage.getItem("meti-account-demo") || "null");
+    const profiles = previous?.profiles || JSON.parse(localStorage.getItem("meti-demo") || "[]");
+    const accounts = previous?.accounts || profiles.map(item => ({id:item.id,label:item.name,key:item.key,status:"active"}));
+    accounts.push({id:DEMO_USER.id,label:"Demo intern",email:DEMO_USER.email,key:DEMO_USER.id+"."+DEMO_USER.password,status:"active"});
+    return {profiles,accounts,adventures:previous?.adventures || [],film:previous?.film || {published:true,url:"",caption:""}};
   })();
   const save = () => { localStorage.setItem(storage,JSON.stringify(state)); return {}; };
   const admin = action.startsWith("admin");
-  if (admin && request.key !== "meti-demo-admin") throw Error("Invalid admin key");
+  if (admin && request.key !== DEMO_ADMIN.password) throw Error("Invalid admin password");
+  if (action === "adminSignIn") {
+    if (request.email !== DEMO_ADMIN.email) throw Error("Invalid admin email");
+    return {};
+  }
+  if (action === "userSignIn") {
+    const account = state.accounts.find(item => item.email === request.email && item.status === "active" && item.key === item.id+"."+request.key);
+    if (!account) throw Error("Invalid email or password");
+    return {id:account.id};
+  }
   const active = id => state.accounts.some(account => account.id === id && account.status === "active");
   const withoutKey = ({key,invite,...record}) => record;
   const storyView = ({photo,...story}) => ({...story,hasPhoto:Boolean(photo)});
@@ -428,10 +460,11 @@ function demoRequest(action,request) {
   };
   if (action === "adminFilmSave") { state.film = request.data; save(); return state.film; }
   if (action === "adminCreate") {
-    if (!request.label) throw Error("Account name required");
-    if (!state.accounts.some(item => item.id === request.id)) state.accounts.push({id:request.id,label:request.label,key:request.accessKey,status:"active"});
+    const email = request.email.toLowerCase();
+    if (!request.label || !email || state.accounts.some(item => item.id !== request.id && item.email === email)) throw Error("Account email unavailable");
+    if (!state.accounts.some(item => item.id === request.id)) state.accounts.push({id:request.id,label:request.label,email,key:request.accessKey,status:"active"});
     save();
-    return {key:request.accessKey};
+    return {key:request.accessKey,email};
   }
   const id = request.id;
   const account = state.accounts.find(item => item.id === id);
@@ -449,10 +482,16 @@ function demoRequest(action,request) {
     return save();
   }
   if (action === "adminAccess") { account.status = request.enabled ? "active" : "suspended"; return save(); }
+  if (action === "adminEmail") {
+    const email = request.email.toLowerCase();
+    if (!email || state.accounts.some(item => item.id !== id && item.email === email)) throw Error("Account email unavailable");
+    account.email = email;
+    return save();
+  }
   if (action === "adminRotate") {
     account.key = id+"."+crypto.randomUUID().replaceAll("-","");
     save();
-    return {key:account.key};
+    return {key:account.key,email:account.email};
   }
   if (action.includes("Adventure")) {
     if (story && story.ownerId !== id) throw Error("Invalid adventure");
