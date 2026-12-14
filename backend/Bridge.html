@@ -1,0 +1,18 @@
+﻿<!doctype html>
+<html><head><meta charset="utf-8"><title>METI Connect data bridge</title></head><body>
+<script>
+"use strict";
+const nonce = <?!= JSON.stringify(nonce) ?>;
+const origins = <?!= JSON.stringify(origins) ?>;
+if (window.top !== window) {
+  window.addEventListener("message",event => {
+    if (event.source !== window.top || !origins.includes(event.origin)) return;
+    const message = event.data;
+    if (message?.type !== "meti-call" || message.nonce !== nonce || typeof message.id !== "string") return;
+    const reply = result => event.source.postMessage({...result,type:"meti-result",id:message.id,nonce},event.origin);
+    google.script.run.withSuccessHandler(reply).withFailureHandler(() => reply({ok:false,error:"Yearbook service unavailable."})).rpc(message.action,message.payload);
+  });
+  origins.forEach(origin => window.top.postMessage({type:"meti-ready",nonce},origin));
+}
+</script>
+</body></html>
