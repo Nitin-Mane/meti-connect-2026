@@ -132,7 +132,7 @@ def placement_map(document,members,sample):
     page=base(document,"Placements across Japan","Internship map",2,sample)
     lines(page,42,137,"Host placements by prefecture. Reference points are used when a public office coordinate is unavailable.",500)
     svg=(ASSETS/"chapter-map.svg").read_text(encoding="utf-8")
-    map_area=fitz.Rect(36,168,559,508)
+    map_area=fitz.Rect(36,168,559,583)
     with fitz.open("svg",svg.encode()) as graphic:
         with fitz.open("pdf",graphic.convert_to_pdf()) as vector:
             box(page,map_area,SOFT)
@@ -143,21 +143,23 @@ def placement_map(document,members,sample):
         if not pref:
             continue
         x,y=pref["x"],pref["y"]
+        if pref["inset"]:
+            x,y=x*(34/29)-138.793103,y*1.16+99.96
         try:
             lat,lon=float(member.get("latitude","")),float(member.get("longitude",""))
-            projected=((lon-122)*29+51,(28.2-lat)*25+394) if pref["inset"] else ((lon-128)*34+125,(46.2-lat)*29+35)
-            if 0<=projected[0]<=820 and 20<=projected[1]<=550:
+            projected=((lon-128)*34+125,(46.2-lat)*29+35)
+            if -102<=projected[0]<=768 and 11<=projected[1]<=701:
                 x,y=projected
         except (TypeError,ValueError):
             pass
         points[pref["id"]]=(pref,x,y)
     for pref,x,y in points.values():
-        px=map_area.x0+x*(map_area.width/820)
-        py=map_area.y0+(y-20)*(map_area.height/530)
+        px=map_area.x0+(x+102)*(map_area.width/870)
+        py=map_area.y0+(y-11)*(map_area.height/690)
         page.draw_circle((px,py),4.5,color=INK,fill=(0.65,0.16,0.3),width=1.1)
-    text(page,42,535,"PREFECTURES WITH PROFILES IN THIS EDITION",10,GOLD)
+    text(page,42,613,"PREFECTURES WITH PROFILES IN THIS EDITION",10,GOLD)
     locations=", ".join(pref["name"] for pref,_,_ in sorted(points.values(),key=lambda value:value[0]["id"]))
-    lines(page,42,562,locations or "No placements in this edition.",500,14,INK)
+    lines(page,42,640,locations or "No published placements in this edition.",500,14,INK)
     text(page,42,742,"Prefecture boundaries derived from Natural Earth.",9,MUTED)
 
 
@@ -176,6 +178,8 @@ def roster(document,members,data_dir,sample):
             if picture.is_file():
                 photo(page,(x+66,y+12,x+179,y+153),picture,(0.5,0.33))
             cursor=lines(page,x+14,y+175,member["name"],217,16,INK,DISPLAY,1.12)
+            if member.get("japaneseName"):
+                cursor=lines(page,x+14,cursor+1,member["japaneseName"],217,10,ACCENT,leading=1.2)
             cursor=lines(page,x+14,cursor+3,member["role"],217,10,MUTED,leading=1.2)
             place=PREFS.get(member.get("prefecture"),{}).get("name","")
             company=" / ".join(value for value in [member.get("company"),member.get("city") or place] if value)
@@ -187,19 +191,24 @@ def roster(document,members,data_dir,sample):
 
 
 def adventures(document,number,sample):
-    page=base(document,"A winter journal","Beyond the office",number,sample)
-    for i,story in enumerate(CONTENT["stories"][:3]):
-        top=135+i*201
-        photo(page,(42,top,220,top+175),ROOT/story["image"])
-        text(page,240,top+30,story["place"][0],10,GOLD)
-        next_line=lines(page,240,top+62,story["title"][0],309,24,INK,DISPLAY,1.16)
-        lines(page,240,next_line+11,story["text"][0],300,12,MUTED)
-    if CONTENT.get("illustrated"):
-        text(page,42,764,"Illustrated chapters prepared for the cohort’s field notes.",9,MUTED)
+    stories=CONTENT["stories"]
+    next_page=number
+    for offset in range(0,len(stories),3):
+        page=base(document,"A winter journal","Beyond the office",next_page,sample)
+        for i,story in enumerate(stories[offset:offset+3]):
+            top=135+i*201
+            photo(page,(42,top,220,top+175),ROOT/story["image"])
+            text(page,240,top+30,story["place"][0]+" / "+story["topic"][0].upper(),10,GOLD)
+            next_line=lines(page,240,top+62,story["title"][0],309,24,INK,DISPLAY,1.16)
+            lines(page,240,next_line+11,story["text"][0],300,12,MUTED)
+        if CONTENT.get("illustrated"):
+            text(page,42,764,"Illustrated chapters prepared for the cohort's field notes.",9,MUTED)
+        next_page+=1
+    return next_page
 
 
 def closing(document,number,sample):
-    page=base(document,"The closing chapter","Until we meet again",number,sample)
+    page=base(document,"The cohort in motion","Japan, Together",number,sample)
     photo(page,(42,150,553,492),ASSETS/"fuji-night.webp",(0.68,0.38))
     text(page,42,565,"Merry Christmas",40,INK,DISPLAY)
     text(page,42,620,"& Happy New Year.",39,ACCENT,DISPLAY)
@@ -223,10 +232,9 @@ def main():
     document=fitz.open()
     document.set_metadata({"title":"METI Connect 2026 • Japan Internship Yearbook","author":"METI Connect 2026","subject":"November–December 2026 cohort"})
     cover(document,sample)
-    placement_map(document,members,sample)
+    placement_map(document,[] if sample else members,sample)
     number=roster(document,members,data_dir,sample)
-    adventures(document,number,sample)
-    closing(document,number+1,sample)
+    closing(document,adventures(document,number,sample),sample)
     args.output.parent.mkdir(parents=True,exist_ok=True)
     document.save(args.output,garbage=4,deflate=True)
     print(f"{len(document)} pages · {args.output}")

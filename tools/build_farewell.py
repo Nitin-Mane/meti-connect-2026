@@ -13,11 +13,12 @@ ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "assets"
 WIDTH, HEIGHT, FPS = 960, 540, 24
 SCENES = [
-    ("fuji-night.webp", "A winter in Japan", "METI CONNECT 2026", 6),
-    ("adventure-tokyo.webp", "Different nations", "NOVEMBER – DECEMBER 2026", 5),
-    ("adventure-torii.webp", "One journey", "JAPAN INTERNSHIP YEARBOOK", 5),
-    ("adventure-table.webp", "Lifelong connections", "THANK YOU FOR SHARING THE JOURNEY", 5),
-    ("fuji-night.webp", "Until we meet again", "MERRY CHRISTMAS & HAPPY NEW YEAR", 8),
+    ("fuji-night.webp", "Japan, Together", "METI CONNECT 2026", 5),
+    ("journal-group.webp", "A weekend with friends", "WINTER IN SAPPORO", 5),
+    ("journal-festival.webp", "Under the winter lights", "TOKYO AFTER DARK", 5),
+    ("journal-temple.webp", "The long way home", "A QUIET MORNING IN KYOTO", 5),
+    ("journal-colleagues.webp", "One more night together", "AROUND THE TABLE IN OSAKA", 5),
+    ("fuji-night.webp", "Until we meet again", "MERRY CHRISTMAS & HAPPY NEW YEAR", 6),
 ]
 DURATION = sum(scene[-1] for scene in SCENES)
 SAMPLE_RATE = 44100

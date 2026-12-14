@@ -1,9 +1,9 @@
 ﻿const WEBSITE_ORIGINS = ["https://nitin-mane.github.io"];
 const LIMIT = 120;
 const CONSENT_VERSION = "2026-12-14-yearbook";
-const FIELDS = {name:90,country:2,role:100,company:120,quote:100,prefecture:2,city:90,latitude:20,longitude:20,linkedin:300,whatsapp:300,instagram:300,line:300,facebook:300};
+const FIELDS = {name:90,japaneseName:100,country:2,role:100,company:120,companyLogo:400,quote:100,prefecture:2,city:90,latitude:20,longitude:20,linkedin:300,whatsapp:300,instagram:300,line:300,facebook:300};
 const HEADERS = {
-  Interns:["id","keyHash","status","name","country","role","company","bio","linkedin","whatsapp","instagram","line","createdAt","updatedAt","quote","prefecture","city","latitude","longitude","facebook"],
+  Interns:["id","keyHash","status","name","country","role","company","bio","linkedin","whatsapp","instagram","line","createdAt","updatedAt","quote","prefecture","city","latitude","longitude","facebook","japaneseName","companyLogo"],
   Countries:["code","nameEn","nameJa","flag"],
   Photos:["id","fileId","updatedAt"],
   Messages:["id","message","updatedAt"],
@@ -129,7 +129,7 @@ function write_(db,requests,name,data,rowIndex) {
   else requests.push({updateCells:{start:{sheetId,rowIndex,columnIndex:0},rows,fields:"userEnteredValue"}});
 }
 function public_(intern,photo) {
-  const keys = ["id","name","country","role","company","quote","prefecture","city","latitude","longitude","linkedin","whatsapp","instagram","line","facebook"];
+  const keys = ["id","name","japaneseName","country","role","company","companyLogo","quote","prefecture","city","latitude","longitude","linkedin","whatsapp","instagram","line","facebook"];
   return {...Object.fromEntries(keys.map(key => [key,intern[key] ?? ""])),hasPhoto:Boolean(photo?.fileId)};
 }
 function keyed_(records) {
@@ -141,7 +141,7 @@ function validate_(data) {
   Object.entries(FIELDS).forEach(([key,max]) => {
     const value = typeof data[key] === "string" ? data[key].trim() : "";
     if (Array.from(value).length > max || (["name","country","role","company","quote","prefecture"].includes(key) && !value)) fail_("Check required fields and length limits.");
-    if (["linkedin","whatsapp","instagram","line","facebook"].includes(key) && value && !/^https:\/\/[a-z\d][a-z\d.-]+(?::\d+)?(?:[/?#][^\s\\]*)?$/i.test(value)) fail_("Enter a valid HTTPS social URL.");
+    if (["companyLogo","linkedin","whatsapp","instagram","line","facebook"].includes(key) && value && !/^https:\/\/[a-z\d][a-z\d.-]+(?::\d+)?(?:[/?#][^\s\\]*)?$/i.test(value)) fail_("Enter a valid HTTPS URL.");
     result[key] = value;
   });
   if (!COUNTRY_CODES.split(" ").includes(result.country)) fail_("Choose a valid country or region.");
@@ -219,6 +219,7 @@ function run_(action,request) {
     fileId = "";
   } else {
     const data = validate_(request.data);
+    if (isNew && !data.japaneseName) fail_("Enter the Japanese name.");
     if (!fileId && !request.data.photo) fail_("A portrait is required.");
     if (request.data.photo) {
       const blob = photoBlob_(request.data.photo,id);

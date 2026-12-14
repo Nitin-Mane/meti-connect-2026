@@ -21,14 +21,14 @@
 <header class="site-header"><div class="shell top">
 <a class="brand" href="#home"><img src="assets/sakura.svg" alt=""><span>METI CONNECT <b>2026</b><small data-t="yearbook">JAPAN INTERNSHIP YEARBOOK</small></span></a>
 <nav aria-label="Main navigation">
-<a href="#home" data-t="home">Home</a><a href="#map" data-t="map">Internship Map</a><a href="#yearbook" data-t="directory">Yearbook</a><a href="#adventures" data-t="adventures">Adventures</a><a href="#farewell" data-t="farewell">Farewell Film</a>
+<a href="#home" data-t="home">Home</a><a href="#map" data-t="map">Internship Map</a><a href="#yearbook" data-t="directory">Yearbook</a><a href="#adventures" data-t="adventures">Adventures</a><a href="#farewell" data-t="farewell">Japan, Together</a>
 </nav>
 <div class="header-actions"><button class="icon-button language" id="language" type="button" aria-label="Switch language">EN <span>·</span> 日</button><button class="button primary" data-action="join"><span data-icon="plus"></span><span data-t="join">Add profile</span></button></div>
 </div></header>
 <main>
 <div class="page" id="home" data-page>
 <section class="hero">
-<div class="hero-art"></div><div class="snow" id="snow" aria-hidden="true"></div>
+<div class="hero-art"></div><div class="winter-mist" aria-hidden="true"></div><div class="snow" id="snow" aria-hidden="true"></div>
 <div class="shell hero-inner">
 <div class="hero-copy"><div class="eyebrow hero-label"><i></i><span data-t="heroTag">NOVEMBER 4 — DECEMBER 20, 2026</span></div>
 <h1>Japan Internship<br><em>Yearbook.</em></h1>
@@ -42,17 +42,28 @@
 <a class="chapter chapter-map" href="#map"><span class="chapter-image"></span><span class="chapter-info"><span data-icon="pin"></span><strong data-t="map">Internship Map</strong><span data-icon="arrow"></span></span></a>
 <a class="chapter chapter-people" href="#yearbook"><span class="chapter-image"></span><span class="chapter-info"><span data-icon="users"></span><strong data-t="directory">Yearbook</strong><span data-icon="arrow"></span></span></a>
 <a class="chapter chapter-adventure" href="#adventures"><span class="chapter-image"></span><span class="chapter-info"><span data-icon="mountain"></span><strong data-t="adventures">Adventures</strong><span data-icon="arrow"></span></span></a>
-<a class="chapter chapter-film" href="#farewell"><span class="chapter-image"></span><span class="chapter-info"><span data-icon="play"></span><strong data-t="farewell">Farewell Film</strong><span data-icon="arrow"></span></span></a>
+<a class="chapter chapter-film" href="#farewell"><span class="chapter-image"></span><span class="chapter-info"><span data-icon="play"></span><strong data-t="farewell">Japan, Together</strong><span data-icon="arrow"></span></span></a>
 </div>
 </section>
 </div>
 <section class="page shell inner-page" id="map" data-page hidden>
 <div class="page-header"><div class="eyebrow section-label"><i></i><span data-t="mapKicker">PLACEMENTS ACROSS JAPAN</span></div><h2 tabindex="-1" data-t="mapTitle">Internship <em>Map.</em></h2><p data-t="mapIntro">Explore host companies and meet the interns working across Japan.</p></div>
+<div class="region-rail" id="region-rail" aria-label="Map regions"></div>
 <div class="map-layout">
-<div class="atlas"><svg id="atlas-japan" viewBox="0 0 820 568" role="group" aria-label="Map of Japan with 47 prefectures"></svg><div class="map-attribution"><a href="https://github.com/winterwang/japan-map" data-t="mapSource">Map data · Natural Earth</a></div></div>
+<div class="atlas">
+  <svg id="atlas-japan" viewBox="-103 13 872 685" role="group" aria-label="Map of Japan with 47 prefectures"></svg>
+  <div class="map-tools">
+    <button type="button" id="map-zoom-in" class="icon-button" aria-label="Zoom in"><span data-icon="plus"></span></button>
+    <button type="button" id="map-zoom-out" class="icon-button" aria-label="Zoom out"><span data-icon="minus"></span></button>
+    <button type="button" id="map-reset" class="icon-button" aria-label="Fit Japan"><span data-icon="target"></span></button>
+  </div>
+  <div class="map-compass" aria-hidden="true"><span>N</span><span data-icon="compass"></span></div>
+  <div class="map-attribution"><a href="https://github.com/winterwang/japan-map" data-t="mapSource">Map data · Natural Earth</a></div>
+</div>
 <aside class="placements">
 <label class="location-filter"><span data-t="region">Region</span><select id="region" aria-label="Region"></select></label>
 <label class="location-filter"><span data-t="prefecture">Prefecture</span><select id="pref-filter" aria-label="Prefecture"></select></label>
+<div class="placement-heading"><span data-icon="pin"></span><h3 data-t="placements">Intern placements</h3></div>
 <p id="map-note" class="hint" role="status"></p><div id="placements"></div>
 <p class="hint" data-t="mapHint">Pins use public host-office coordinates where available, or a prefecture reference point.</p>
 </aside></div>
@@ -64,15 +75,17 @@
 </section>
 <section class="page shell inner-page" id="adventures" data-page hidden>
 <div class="page-header"><div class="eyebrow section-label"><i></i><span data-t="adventureKicker">A WINTER JOURNAL</span></div><h2 tabindex="-1" data-t="adventureTitle">Beyond the <em>office.</em></h2><p id="journal-intro" data-t="adventureIntro">Three illustrated chapters for the cohort’s field notes.</p></div>
+<div class="journal-controls"><div id="cities" class="city-rail" aria-label="Adventure cities"></div><button class="icon-button" type="button" id="pause-journal" aria-label="Pause featured photos"></button></div>
+<div id="reel" class="reel"></div>
 <div class="adventure-grid" id="stories"></div>
 </section>
 <section class="page shell inner-page" id="farewell" data-page hidden>
-<div class="page-header"><div class="eyebrow section-label"><i></i><span data-t="farewellKicker">THE CLOSING CHAPTER</span></div><h2 tabindex="-1" data-t="farewellTitle">Until we <em>meet again.</em></h2><p data-t="farewellText">A winter farewell with an original instrumental score.</p></div>
-<figure class="film-frame"><video id="farewell-video" controls controlslist="nodownload" disableremoteplayback playsinline preload="none" poster="assets/fuji-night.webp" aria-label="METI Connect farewell film"><source src="assets/farewell.mp4" type="video/mp4"><track kind="captions" src="assets/farewell.vtt" srclang="en" label="English"></video><figcaption id="film-caption" data-t="filmNote">Illustrated edition · Merry Christmas and Happy New Year.</figcaption></figure>
+<div class="page-header"><div class="eyebrow section-label"><i></i><span data-t="farewellKicker">THE COHORT IN MOTION</span></div><h2 tabindex="-1" data-t="farewellTitle">Japan, <em>Together.</em></h2><p data-t="farewellText">Weekend trips, winter festivals, meals with colleagues and friendships found along the way.</p></div>
+<figure class="film-frame"><video id="farewell-video" controls controlslist="nodownload" disableremoteplayback playsinline preload="none" poster="assets/fuji-night.webp" aria-label="Japan, Together"><source src="assets/farewell.mp4" type="video/mp4"><track kind="captions" src="assets/farewell.vtt" srclang="en" label="English"></video><figcaption id="film-caption" data-t="filmNote">Illustrated edition · Merry Christmas and Happy New Year.</figcaption></figure>
 </section>
 </main>
 <footer class="shell footer"><div><a class="brand" href="#home"><img src="assets/sakura.svg" alt=""><span>METI CONNECT <b>2026</b></span></a><p data-t="credit">A participant-run yearbook for the November–December cohort.</p></div><div class="footer-links"><a id="official" href="https://internshipprogram.go.jp/english/" data-t="official">Official program ↗</a><button data-action="admin" data-t="admin">Admin</button></div></footer>
-<dialog id="dialog" aria-labelledby="dialog-title"><div class="dialog-top"><h2 id="dialog-title"></h2><button id="close-dialog" type="button" class="icon-button" aria-label="Close">×</button></div><div id="dialog-body"></div></dialog>
-<template id="card"><article class="card"><button class="card-link" type="button"><span class="portrait"><img src="" alt="" loading="lazy"><span class="initials" aria-hidden="true"></span><span class="country-pill"></span><span class="open-profile" data-icon="arrow"></span></span><span class="card-body"><strong></strong><span class="company"></span></span></button></article></template>
+<dialog id="dialog" aria-labelledby="dialog-title"><div class="dialog-top"><h2 id="dialog-title" tabindex="-1"></h2><button id="close-dialog" type="button" class="icon-button" aria-label="Close">×</button></div><div id="dialog-body"></div></dialog>
+<template id="card"><article class="card"><button class="card-link" type="button"><span class="portrait"><img src="" alt="" loading="lazy"><span class="initials" aria-hidden="true"></span><span class="open-profile" data-icon="arrow"></span></span><span class="card-body"><strong></strong><span class="card-japanese" lang="ja"></span><span class="card-position"></span><span class="card-company"></span><span class="card-country"></span></span></button></article></template>
 </body>
 </html>
