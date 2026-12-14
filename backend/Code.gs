@@ -57,9 +57,7 @@ function addAdmin_() {
   if (!email) fail_("Set ADMIN_EMAIL in Script Properties.");
   const existing = read_(db,"Admins").find(admin => admin.email === email);
   const key = newSecret_();
-  const requests = [];
-  write_(db,requests,"Admins",{keyHash:digest_(key),label:"Yearbook administrator",enabled:true,email},existing?.sheetRow);
-  Sheets.Spreadsheets.batchUpdate({requests},db.id);
+  writeRow_(db,"Admins",{keyHash:digest_(key),label:"Yearbook administrator",enabled:true,email},existing?.sheetRow);
   console.log("Administrator email: "+email);
   console.log("Administrator password (store privately): "+key);
 }
@@ -127,15 +125,16 @@ function read_(db,name) {
     return record;
   });
 }
-function write_(db,requests,name,data,rowIndex) {
-  const sheetId = db.sheet.getSheetByName(name).getSheetId();
+function writeRow_(db,name,data,rowIndex) {
+  const sheet = db.sheet.getSheetByName(name);
   const values = HEADERS[name].map(key => {
     const value = data[key] ?? "";
-    return {userEnteredValue:typeof value === "boolean" ? {boolValue:value} : {stringValue:String(value)}};
+    if (typeof value === "boolean") return value;
+    const text = String(value);
+    return /^[=']/.test(text) ? "'"+text : text;
   });
-  const rows = [{values}];
-  if (rowIndex == null) requests.push({appendCells:{sheetId,rows,fields:"userEnteredValue"}});
-  else requests.push({updateCells:{start:{sheetId,rowIndex,columnIndex:0},rows,fields:"userEnteredValue"}});
+  if (rowIndex == null) sheet.appendRow(values);
+  else sheet.getRange(rowIndex+1,1,1,values.length).setValues([values]);
 }
 function run_(action,request) {
   const routes = ["directory","formPhoto","adminSignIn","adminFilm","adminFilmSave","adminFormIntake","adminFormReview"];
@@ -425,10 +424,8 @@ function emailInput_(value) {
   return email.length <= 254 && /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(email) ? email : "";
 }
 function commit_(db,action,id,now,writes) {
-  const requests = [];
-  for (const [tab,values,row] of writes) write_(db,requests,tab,values,row);
-  write_(db,requests,"Activity_Log",{id,time:now,action});
-  Sheets.Spreadsheets.batchUpdate({requests},db.id);
+  for (const [tab,values,row] of writes) writeRow_(db,tab,values,row);
+  writeRow_(db,"Activity_Log",{id,time:now,action});
 }
 function filmSettings_(db) {
   const row = read_(db,"Settings").find(item => item.key === "film");

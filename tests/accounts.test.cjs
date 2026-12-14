@@ -7,7 +7,6 @@ const vm = require("node:vm");
 
 function service() {
   const tables = {};
-  const ids = {};
   const drive = new Map();
   const digest = input => crypto.createHash("sha256").update(input).digest("hex");
   const properties = new Map(Object.entries({SHEET_ID:"sheet"}));
@@ -30,24 +29,17 @@ function service() {
           getBlob:()=>({getContentType:()=>"image/jpeg",getBytes:()=>drive.get(id)})};
       }
     },
-    SpreadsheetApp:{openById:()=>({getSheetByName:name=>({
-      getDataRange:()=>({getValues:()=>tables[name]}),getSheetId:()=>ids[name]
-    })})},
-    Sheets:{Spreadsheets:{batchUpdate:({requests})=>{
-      for (const request of requests) {
-        const operation = request.appendCells || request.updateCells;
-        const name = Object.keys(ids).find(key=>ids[key] === (operation.sheetId ?? operation.start.sheetId));
-        const values = operation.rows[0].values.map(({userEnteredValue:value})=>value.stringValue ?? value.boolValue);
-        if (request.appendCells) tables[name].push(values);
-        else tables[name][operation.start.rowIndex] = values;
-      }
-    }}}
+    SpreadsheetApp:{flush(){},openById:()=>({getSheetByName:name=>({
+      getDataRange:()=>({getValues:()=>tables[name]}),getSheetId:()=>1,
+      appendRow:values=>tables[name].push(values),
+      getRange:row=>({setValues:([values])=>{tables[name][row-1]=values;}})
+    })})}
   });
   for (const file of ["Code.gs","FormIntake.gs"]) {
     vm.runInContext(fs.readFileSync(path.resolve(__dirname,"../backend",file),"utf8"),context);
   }
-  Object.entries(vm.runInContext("HEADERS",context)).forEach(([name,header],index)=>{
-    tables[name] = [header]; ids[name] = index;
+  Object.entries(vm.runInContext("HEADERS",context)).forEach(([name,header])=>{
+    tables[name] = [header];
   });
   tables.Admins.push([digest("admin-secret"),"Test administrator",true,"admin@example.com"]);
   tables.Settings.push(["acceptingRegistrations","yes"]);
@@ -58,6 +50,30 @@ function expect(result) {
   assert.equal(result.ok,true,result.error);
   return result.value;
 }
+
+test("the native response sheet imports split names and keeps unconsented portraits private",()=>{
+  const {call,context,properties,tables} = service();
+  const nativeHeaders = ["Timestamp","Email","First Name","Last Name","Country","Passport Photo","Personal Quote ","Comment for the developer"];
+  const timestamp = vm.runInContext('new Date("2026-12-14T10:00:00Z")',context);
+  const nativeValues = [timestamp,"intern@example.com","Hana","Ito","Japan","portrait.jpg","One journey","Private note"];
+  const tab = {
+    getSheetId:()=>42,getLastColumn:()=>nativeHeaders.length,getLastRow:()=>2,
+    getRange:()=>({getDisplayValues:()=>[nativeHeaders],getValues:()=>[nativeValues],
+      getRichTextValues:()=>[[{getRuns:()=>[{getLinkUrl:()=>"https://drive.google.com/open?id=portraitFileId_123"}]}]]})
+  };
+  const originalOpen = context.SpreadsheetApp.openById;
+  context.SpreadsheetApp.openById = ()=>({...originalOpen(),getSheets:()=>[tab]});
+  properties.set("METI_YEARBOOK_RESPONSE_TAB","42");
+  context.syncMETIYearbookSheet_();
+  context.syncMETIYearbookSheet_();
+  assert.equal(tables.Form_Intake.length,2);
+  const row = expect(call("adminFormIntake",admin)).rows[0];
+  assert.equal(row.status,"pending");
+  assert.ok(row.notes.some(note=>note.includes("publication consent")));
+  assert.ok(!row.notes.some(note=>note.includes("name") || note.includes("portrait")));
+  assert.ok(!JSON.stringify(row.answers).includes("Private note"));
+  assert.equal(expect(call("directory")).profiles.length,0);
+});
 test("administrator sign-in works and participant routes are disabled",()=>{
   const {call} = service();
   expect(call("adminSignIn",{...admin,email:"ADMIN@example.com"}));

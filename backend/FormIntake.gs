@@ -42,8 +42,23 @@ const YEARBOOK_FORM_FIELDS = [
   {title:"PDF yearbook publication consent",type:"consent",help:"I agree to inclusion of my portrait and quote in the organizer's PDF yearbook."}
 ];
 
+function initializeMETIProduction() {
+  const owner = emailInput_(Session.getEffectiveUser().getEmail());
+  if (!owner || emailInput_(Session.getActiveUser().getEmail()) !== owner) fail_("Run setup from the script owner account.");
+  initializeMETIProduction_();
+}
+
 function initializeMETIProduction_() {
   const props = PropertiesService.getScriptProperties();
+  const yearbook = FormApp.openById(METI_YEARBOOK_FORM_ID);
+  const sheetId = yearbook.getDestinationId();
+  if (!sheetId) fail_("Link the yearbook form to Google Sheets before initializing.");
+  const sheet = SpreadsheetApp.openById(sheetId);
+  const responses = sheet.getSheets().find(tab => tab.getFormUrl()?.includes("/"+METI_YEARBOOK_FORM_ID+"/")) ||
+    sheet.getSheets().find(tab => tab.getSheetId() === 71227237);
+  if (!responses) fail_("Could not locate the linked yearbook response tab.");
+  if (props.getProperty("SHEET_ID") && props.getProperty("SHEET_ID") !== sheetId) fail_("This script is already associated with another spreadsheet.");
+  props.setProperties({SHEET_ID:sheetId,METI_YEARBOOK_RESPONSE_TAB:String(responses.getSheetId())});
   if (!props.getProperty("METI_WEBSITE_ORIGIN")) {
     props.setProperty("METI_WEBSITE_ORIGIN","https://meti-connect-2026.vercel.app");
   }
@@ -53,9 +68,44 @@ function initializeMETIProduction_() {
     props.setProperty("ADMIN_EMAIL",email);
   }
   setup_();
-  setupMETIForms_();
-  syncMETIFormResponses_();
+  if (yearbook.getPublishedUrl() && (!yearbook.supportsAdvancedResponderPermissions() || yearbook.isPublished())) {
+    props.setProperty(METI_FORM_LINKS.yearbook,yearbook.getPublishedUrl());
+  }
+  if (!ScriptApp.getProjectTriggers().some(trigger => trigger.getHandlerFunction() === "syncMETIYearbookSheet_")) {
+    ScriptApp.newTrigger("syncMETIYearbookSheet_").forSpreadsheet(sheet).onFormSubmit().create();
+  }
+  syncMETIYearbookSheet_();
   props.setProperty("METI_SYNC_READY_ORIGIN",props.getProperty("METI_WEBSITE_ORIGIN"));
+}
+
+function syncMETIYearbookSheet_(event) {
+  const db = tabs_();
+  const tabId = Number(db.props.getProperty("METI_YEARBOOK_RESPONSE_TAB"));
+  const tab = db.sheet.getSheets().find(sheet => sheet.getSheetId() === tabId);
+  if (!tab || (event?.range && event.range.getSheet().getSheetId() !== tabId)) return;
+  const columns = tab.getLastColumn();
+  const [headers] = tab.getRange(1,1,1,columns).getDisplayValues();
+  const start = event?.range?.getRow() || 2;
+  const count = event?.range?.getNumRows() || tab.getLastRow()-1;
+  if (count < 1) return;
+  const emailColumn = headers.findIndex(title => ["email","emailaddress"].includes(fieldKey_(title)));
+  const portraitColumn = headers.findIndex(title => fieldKey_(title) === "passportphoto");
+  const values = tab.getRange(start,1,count,columns).getValues();
+  const portraits = portraitColumn < 0 ? [] : tab.getRange(start,portraitColumn+1,count,1).getRichTextValues();
+  const records = values.flatMap((values,index) => {
+    if (!(values[0] instanceof Date) || !Number.isFinite(values[0].getTime())) return [];
+    const submittedAt = values[0].toISOString();
+    const email = String(values[emailColumn] ?? "").trim();
+    const links = portraits[index]?.[0]?.getRuns().map(run => run.getLinkUrl()).filter(Boolean) || [];
+    const fields = headers.slice(1).flatMap((title,offset) => {
+      const column = offset+1;
+      const value = column === portraitColumn && links.length ? links.join("\n") : String(values[column] ?? "");
+      return title && title.trim() !== "Comment for the developer" ? [{title:title.trim(),value:value.slice(0,2000)}] : [];
+    });
+    return [{id:digest_(METI_YEARBOOK_FORM_ID+":"+submittedAt+":"+email.toLowerCase()),kind:"yearbook",submittedAt,
+      email,answers:JSON.stringify(fields),status:"pending"}];
+  });
+  upsertMETIIntake_(db,records);
 }
 
 function setupMETIForms_() {
@@ -71,7 +121,8 @@ function setupMETIForms_() {
     const forms = {map,yearbook,adventures};
     const triggers = ScriptApp.getProjectTriggers().filter(trigger => trigger.getHandlerFunction() === "captureMETIFormSubmission_");
     for (const [kind,form] of Object.entries(forms)) {
-      if (!triggers.some(trigger => trigger.getTriggerSourceId() === form.getId())) {
+    if (!(kind === "yearbook" && db.props.getProperty("METI_YEARBOOK_RESPONSE_TAB")) &&
+        !triggers.some(trigger => trigger.getTriggerSourceId() === form.getId())) {
         ScriptApp.newTrigger("captureMETIFormSubmission_").forForm(form).onFormSubmit().create();
       }
       const installed = "METI_"+kind.toUpperCase()+"_FORM_INITIALIZED";
@@ -149,7 +200,9 @@ function captureMETIFormSubmission_(event) {
 
 function syncMETIFormResponses_() {
   const db = tabs_();
-  const ids = [METI_YEARBOOK_FORM_ID,db.props.getProperty("METI_MAP_FORM_ID"),db.props.getProperty("METI_ADVENTURES_FORM_ID")].filter(Boolean);
+  if (db.props.getProperty("METI_YEARBOOK_RESPONSE_TAB")) syncMETIYearbookSheet_();
+  const ids = [db.props.getProperty("METI_YEARBOOK_RESPONSE_TAB") ? "" : METI_YEARBOOK_FORM_ID,
+    db.props.getProperty("METI_MAP_FORM_ID"),db.props.getProperty("METI_ADVENTURES_FORM_ID")].filter(Boolean);
   for (const id of ids) {
     const responses = FormApp.openById(id).getResponses();
     for (let start=0;start<responses.length;start+=40) writeFormResponses_(db,id,responses.slice(start,start+40));
@@ -160,19 +213,21 @@ function writeFormResponses_(db,id,responses) {
   const kind = id === METI_YEARBOOK_FORM_ID ? "yearbook" : id === db.props.getProperty("METI_MAP_FORM_ID") ? "map" :
     id === db.props.getProperty("METI_ADVENTURES_FORM_ID") ? "adventures" : "";
   if (!kind) return;
-  const prepared = responses.filter(response => response.getId()).map(response => serializeFormResponse_(kind,id,response));
+  upsertMETIIntake_(db,responses.filter(response => response.getId()).map(response => serializeFormResponse_(kind,id,response)));
+}
+
+function upsertMETIIntake_(db,prepared) {
   if (!prepared.length) return;
   const lock = LockService.getScriptLock();
   lock.waitLock(15000);
   try {
     const existing = new Map(read_(db,"Form_Intake").map(row => [row.id,row]));
-    const requests = [];
     for (const data of prepared) {
       const previous = existing.get(data.id);
       if (previous && previous.answers === data.answers && previous.email === data.email) continue;
-      write_(db,requests,"Form_Intake",data,previous?.sheetRow);
+      writeRow_(db,"Form_Intake",data,previous?.sheetRow);
     }
-    if (requests.length) Sheets.Spreadsheets.batchUpdate({requests},db.id);
+    SpreadsheetApp.flush();
   } finally {
     lock.releaseLock();
   }
@@ -249,7 +304,7 @@ function publicationLink_(value) {
   return value.length <= 400 && /^https:\/\/[a-z\d][a-z\d.-]+(?::\d+)?(?:[/?#][^\s\\]*)?$/i.test(value) ? value : "";
 }
 function driveFiles_(value) {
-  const ids = value.split(/\s+/).map(url =>
+  const ids = value.split(/[\s,]+/).map(url =>
     /^https:\/\/drive\.google\.com\/(?:file\/d\/([\w-]{10,})(?:[/?#]|$)|open\?id=([\w-]{10,})(?:[&#]|$))/i.exec(url))
     .filter(Boolean).map(match => match[1] || match[2]);
   return [...new Set(ids)].slice(0,5);
@@ -261,7 +316,8 @@ function normalizeFormRow_(row) {
   const kind = row.kind;
   let data, files = [];
   if (kind === "yearbook") {
-    const name = answer("Full name","Name","Intern name","Name as shown in the yearbook");
+    const name = answer("Full name","Name","Intern name","Name as shown in the yearbook") ||
+      [answer("First Name"),answer("Last Name")].filter(Boolean).join(" ");
     const countryAnswer = fieldKey_(answer("Country or region","Country","Nationality","Country of origin"));
     const aliases = {vietnam:"VN",vietname:"VN",thailand:"TH",southkorea:"KR",republicofkorea:"KR",laos:"LA",taiwan:"TW",unitedstatesofamerica:"US"};
     const country = COUNTRY_NAMES.find(([code,en,ja]) => [code,en,ja].some(item => fieldKey_(item) === countryAnswer))?.[0] || aliases[countryAnswer] || "";
@@ -276,7 +332,7 @@ function normalizeFormRow_(row) {
       name:name.slice(0,90),country,quote,japaneseName:answer("Name in Japanese (kana)","Japanese name","Name in Japanese","Katakana","Kana").slice(0,100),
       company:"",role:"",companyLogo:"",companyWebsite:"",city:"",prefecture:"",latitude:"",longitude:"",
       ...Object.fromEntries(["linkedin","instagram","facebook","whatsapp","line"].map(platform =>
-        [platform,publicationLink_(answer(platform+" URL",platform))]))
+        [platform,publicationLink_(answer(platform+" URL",platform+" link",platform))]))
     };
   } else if (kind === "map") {
     const company = answer("Host company name","Company name","Host company");
