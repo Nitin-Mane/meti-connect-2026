@@ -6,13 +6,16 @@ const demo = !endpoint;
 const dialog = $("#dialog");
 const body = $("#dialog-body");
 const svg = {
+  pin:'<path d="M20 9c0 5-8 11-8 11S4 14 4 9a8 8 0 1 1 16 0Z"/><circle cx="12" cy="9" r="2.5"/>',
+  play:'<path d="m9 5 12 7-12 7z"/>',
+  mountain:'<path d="m2 19 7-11 3 4 3-6 7 13H2Z"/><path d="m11 13 4-2 3 2"/>',
   plus:'<path d="M12 5v14M5 12h14"/>', moon:'<path d="M20.9 13.3A9 9 0 1 1 10.7 3.1a7 7 0 0 0 10.2 10.2Z"/>', sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19m0-14-1.5 1.5m-11 11L5 19"/>',
   users:'<circle cx="9" cy="8" r="3"/><path d="M3 20v-2a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v2M16 5a3 3 0 0 1 0 6m2 2a5 5 0 0 1 3 5v2"/>',
   globe:'<circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/>',
   building:'<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 7h.01M15 7h.01M9 11h.01M15 11h.01M9 15h.01M15 15h.01M10 21v-3h4v3"/>',
   calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-14 5h2m4 0h2"/>',
   arrow:'<path d="M4 12h15m-6-6 6 6-6 6"/>', search:'<circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/>',
-  edit:'<path d="m14 5 5 5M4 20l5-1L21 7l-5-5L4 14z"/>', download:'<path d="M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4"/>'
+  edit:'<path d="m14 5 5 5M4 20l5-1L21 7l-5-5L4 14z"/>'
 };
 function icons(root = document) {
   root.querySelectorAll("[data-icon]").forEach(node => {
@@ -21,25 +24,63 @@ function icons(root = document) {
 }
 
 const words = {
- yearbook:["COHORT YEARBOOK","デジタル年鑑"], home:["Home","ホーム"],directory:["Directory","参加者一覧"],farewell:["Farewell Poster","記念ポスター"],join:["Join Yearbook","年鑑に参加"],heroTag:["JAPAN INTERNSHIP · NOV–DEC 2026","日本インターンシップ · 2026年11月〜12月"],tagline:["Different Nations. One Journey.<br>Lifelong Connections.","国を越えて、ひとつの旅へ。<br>ずっと続くつながりを。"],meet:["Explore the cohort","仲間を探す"],add:["Add my profile","プロフィールを登録"],edition:["THE JAPAN EDITION","日本編"],profiles:["Yearbook profiles","掲載プロフィール"],countries:["Countries represented","参加国・地域"],hosts:["Host companies","受入企業"],dates:["Nov 4 – Dec 20","11月4日〜12月20日"],term:["Second in-person term","来日コース第2期"], directoryTag:["THE COHORT DIRECTORY","参加者ディレクトリ"],meetTitle:["Meet the <em>cohort.</em>","<em>仲間</em>に出会う。"],meetText:["Get to know the people who made Japan feel a little more like home.","日本での時間をともに過ごした仲間とつながりましょう。"],edit:["Edit my profile","プロフィールを編集"],search:["Search by name or host company…","名前・受入企業で検索…"],all:["All countries","すべての国・地域"],keepsake:["A COHORT KEEPSAKE","みんなの記念に"],farewellTitle:["Take the memories <em>with you.</em>","思い出を<em>持ち帰ろう。</em>"],farewellText:["Create a high-resolution farewell poster with the names and portraits of the people who opted in.","掲載に同意した参加者の名前と写真で、高解像度の記念ポスターを作成します。"],makePoster:["Create farewell poster","記念ポスターを作成"],credit:["A participant-run yearbook for the November–December cohort.","11月〜12月期の参加者が運営する年鑑です。"],official:["Official program ↗","公式プログラム ↗"],admin:["Admin","管理画面"],view:["View profile","プロフィールを見る"],sample:["Demo · fictional sample profiles","デモ · 架空のプロフィール"],none:["No profiles match your filters.","条件に一致するプロフィールはありません。"],empty:["No approved profiles yet.","掲載済みのプロフィールはまだありません。"],load:["Loading profiles…","読み込み中…"],failed:["The yearbook couldn’t connect. Refresh to retry.","接続できませんでした。ページを更新して再試行してください。"],registrations:["registrations","件の登録"],name:["Full name","氏名"],country:["Country or region","国・地域"],role:["Internship role","担当分野"],company:["Host company","受入企業"],bio:["About me","自己紹介"],message:["Farewell message","お別れのメッセージ"],portrait:["Portrait (JPEG, PNG or WebP)","顔写真（JPEG、PNG、WebP）"],zoom:["Zoom","拡大"],horizontal:["Horizontal","左右"],vertical:["Vertical","上下"],removePhoto:["Remove my portrait","写真を削除"],publicConsent:["Publish my profile and the details, photo and links I provide after approval.","承認後に入力内容・写真・リンクを公開することに同意します。"],posterConsent:["Include my name and portrait in downloadable farewell posters.","ダウンロード可能な記念ポスターへの氏名・写真掲載に同意します。"],send:["Submit for review","審査に送信"],save:["Save changes","変更を保存"],saved:["Saved for review. Save your private editing key below.","審査に送信しました。下の編集キーを保管してください。"],adminSaved:["Changes saved.","変更を保存しました。"],key:["Private editing key","編集キー"],keyHint:["Keep this key. Anyone with it can change your profile.","キーは大切に保管してください。知っている人は誰でも編集できます。"],loadProfile:["Open my profile","プロフィールを開く"],select:["Select a country or region","国・地域を選ぶ"],badPhoto:["Choose a readable JPEG, PNG or WebP image under 20 MB.","20 MB未満のJPEG・PNG・WebP画像を選択してください。"],wait:["Working…","処理中…"],error:["That action couldn’t be completed. Check your details and try again.","操作を完了できませんでした。入力内容を確認して再試行してください。"],posterEmpty:["No approved profiles have opted into the poster yet.","ポスターに同意した承認済みプロフィールはまだありません。"],download:["Download PNG","PNGをダウンロード"],adminKey:["Administrator key","管理者キー"],unlock:["Open dashboard","ダッシュボードを開く"],approve:["Approve","承認"],pending:["Pending","審査中"],approved:["Approved","承認済み"],remove:["Remove","削除"],removeConfirm:["Remove this profile from the yearbook?","このプロフィールを年鑑から削除しますか？"],modify:["Modify","編集"],export:["Export CSV","CSVをエクスポート"],back:["Back to dashboard","管理画面に戻る"],demoAdmin:["This dashboard manages only profiles added in this browser.","この管理画面では、このブラウザーで追加したプロフィールのみ管理できます。"],demoForm:["Demo changes stay in this browser. Use fictional details.","デモの変更はこのブラウザーに保存されます。架空の情報を使用してください。"],demoPoster:["FICTIONAL SAMPLE PROFILES","架空のサンプルプロフィール"],noEntries:["No submissions yet.","登録はまだありません。"],socialHint:["Optional public links (include https://)","公開するリンク（任意、https:// を含む）"],saveDraftKey:["Save your editing key before submitting so you can recover your profile if the connection drops.","接続が切れた場合に備えて、送信前に編集キーを保管してください。"]
+  yearbook:["JAPAN INTERNSHIP YEARBOOK","日本インターンシップ年鑑"],home:["Home","ホーム"],map:["Internship Map","研修先マップ"],
+  directory:["Yearbook","年鑑"],adventures:["Adventures","日本での思い出"],farewell:["Farewell Film","記念映像"],
+  join:["Add profile","プロフィール登録"],add:["Add my profile","プロフィールを登録"],edit:["Edit my profile","プロフィールを編集"],
+  heroTag:["NOVEMBER 4 — DECEMBER 20, 2026","2026年11月4日〜12月20日"],tagline:["Different Nations. One Journey.<br>Lifelong Connections.","国を越えて、ひとつの旅へ。<br>ずっと続くつながりを。"],
+  meet:["Explore the yearbook","年鑑を見る"],edition:["THE NOVEMBER–DECEMBER COHORT","11月〜12月期"],chapters:["The yearbook <em>chapters.</em>","年鑑の<em>目次</em>"],
+  meetText:["The people, places and memories that shaped a winter in Japan.","日本の冬を彩った人、場所、思い出。"],
+  mapKicker:["PLACEMENTS ACROSS JAPAN","日本各地の研修先"],mapTitle:["Internship <em>Map.</em>","研修先<em>マップ</em>"],
+  mapIntro:["Explore host companies and meet the interns working across Japan.","日本各地の受入企業と参加者を探す。"],
+  mapHint:["Pins use public host-office coordinates where available, or a prefecture reference point.","ピンは公開されている研修先の座標、または都道府県の代表地点を示します。"],
+  mapSource:["Map data · Natural Earth","地図データ · Natural Earth"],region:["Region","地方"],prefecture:["Prefecture","都道府県"],
+  prefectures:["All prefectures","すべての都道府県"],allRegions:["All regions","すべての地方"],noPlacements:["No published placements in this area.","この地域に掲載中の研修先はありません。"],
+  cities:["Host city or municipality","研修先の市区町村"],latitude:["Public office latitude","公開オフィスの緯度"],longitude:["Public office longitude","公開オフィスの経度"],
+  locationHint:["Optional coordinates use the host company's public office location.","任意の座標には受入企業の公開オフィス所在地を入力してください。"],
+  directoryTag:["THE NOVEMBER–DECEMBER COHORT","11月〜12月期"],meetTitle:["Meet the <em>cohort.</em>","<em>仲間</em>に出会う。"],
+  rosterIntro:["Select an intern to see their quote, social links and business-card QR.","参加者を選ぶと、メッセージ、SNS、名刺のQRコードが表示されます。"],
+  search:["Search by name, company or prefecture…","名前・企業・都道府県で検索…"],all:["All countries","すべての国・地域"],
+  adventureKicker:["A WINTER JOURNAL","冬の旅の記録"],adventureTitle:["Beyond the <em>office.</em>","オフィスの<em>外へ。</em>"],
+  adventureIntro:["Illustrated chapters for the cohort’s field notes.","参加者の記録を彩るイメージストーリー。"],
+  realAdventureIntro:["Stories collected during the internship.","インターンシップで集めた思い出。"],
+  farewellKicker:["THE CLOSING CHAPTER","最後の章"],farewellTitle:["Until we <em>meet again.</em>","<em>また会う日まで。</em>"],
+  farewellText:["A winter farewell with an original instrumental score.","オリジナルのインストゥルメンタル曲で振り返る、冬のお別れ。"],
+  filmNote:["Illustrated edition · Merry Christmas and Happy New Year.","イラスト版 · メリークリスマス、そして良いお年を。"],
+  credit:["A participant-run yearbook for the November–December cohort.","11月〜12月期の参加者が運営する年鑑です。"],
+  official:["Official program ↗","公式プログラム ↗"],admin:["Admin","管理画面"],view:["View profile","プロフィールを見る"],
+  sample:["Fictional sample profiles","架空のプロフィール"],none:["No profiles match your filters.","条件に一致するプロフィールはありません。"],empty:["No approved profiles yet.","掲載済みのプロフィールはまだありません。"],
+  load:["Loading profiles…","読み込み中…"],failed:["The yearbook couldn’t connect. Refresh to retry.","接続できませんでした。ページを更新してください。"],registrations:["registrations","件の登録"],
+  name:["Full name","氏名"],country:["Country or region","国・地域"],role:["Internship role","担当分野"],company:["Host company","受入企業"],
+  quote:["Personal quote","ひとことメッセージ"],portrait:["Passport-style portrait on white","白背景の証明写真風ポートレート"],
+  photoHint:["Upload a head-and-shoulders photo with a plain white background. JPEG, PNG or WebP.","白背景で上半身を写したJPEG、PNG、WebP画像を使用してください。"],
+  zoom:["Zoom","拡大"],horizontal:["Horizontal","左右"],vertical:["Vertical","上下"],
+  publicConsent:["Publish my yearbook photo, quote, placement and any social links I provide after approval.","承認後、写真・メッセージ・研修先・入力したSNSリンクを公開することに同意します。"],
+  pdfConsent:["Include my portrait and quote in the organizer’s PDF yearbook.","運営者が作成するPDF年鑑への写真とメッセージの掲載に同意します。"],
+  send:["Submit for review","審査に送信"],save:["Save changes","変更を保存"],saved:["Saved for review","審査に送信しました"],
+  key:["Private editing key","編集キー"],keyHint:["Keep this key. Anyone with it can change your profile.","キーは大切に保管してください。知っている人は誰でも編集できます。"],
+  loadProfile:["Open my profile","プロフィールを開く"],select:["Select a country or region","国・地域を選ぶ"],selectPref:["Select a prefecture","都道府県を選ぶ"],
+  badPhoto:["Choose a readable JPEG, PNG or WebP image under 20 MB.","20 MB未満のJPEG・PNG・WebP画像を選択してください。"],
+  wait:["Working…","処理中…"],error:["Check the details and try again.","入力内容を確認して再試行してください。"],
+  adminKey:["Administrator key","管理者キー"],unlock:["Open dashboard","ダッシュボードを開く"],approve:["Approve","承認"],pending:["Pending","審査中"],approved:["Approved","承認済み"],
+  remove:["Remove","削除"],removeConfirm:["Remove this profile from the yearbook?","このプロフィールを年鑑から削除しますか？"],modify:["Modify","編集"],
+  demoAdmin:["This dashboard manages only profiles added in this browser.","この管理画面では、このブラウザーで追加したプロフィールのみ管理できます。"],
+  demoForm:["Demo changes stay in this browser. Use fictional details.","デモの変更はこのブラウザーに保存されます。架空の情報を使用してください。"],
+  noEntries:["No submissions yet.","登録はまだありません。"],socialHint:["Optional public social links · use https://","公開するSNSリンク（任意、https:// を含む）"],
+  saveDraftKey:["Save your editing key before submitting so you can recover your profile if the connection drops.","送信前に編集キーを保管してください。"],
+  qr:["Business-card QR","名刺用QRコード"],qrHint:["Scan to add this public contact card.","スキャンして公開連絡先を追加できます。"],qrError:["The business-card QR couldn’t be generated.","名刺のQRコードを作成できませんでした。"],
+  close:["Close","閉じる"]
 };
 let lang = localStorage.getItem("meti-lang") === "ja" ? "ja" : "en";
 const t = key => words[key]?.[lang === "ja" ? 1 : 0] || key;
-const samples = [
-  ["Aarav Sharma","IN","Robotics Intern","Hoshino Motion"],
-  ["Linh Nguyen","VN","Product Design Intern","Aoi Design Works"],
-  ["Rizky Pratama","ID","Software Engineering Intern","Mirai Systems"],
-  ["Pimchanok Srisai","TH","Business Development Intern","Sora Trading"]
-].map(([name,country,role,company], i) => ({id:"sample-"+(i+1),name,country,role,company,photo:"assets/sample-"+(i+1)+".webp",poster:true}));
+const samples = window.METI_CONTENT.sampleProfiles;
 const flags = code => code ? String.fromCodePoint(...[...code].map(letter => 127397 + letter.charCodeAt(0))) : "";
 const region = code => new Intl.DisplayNames([lang],{type:"region"}).of(code);
 const initials = name => name.trim().split(/\s+/).slice(0,2).map(part => [...part][0]).join("").toUpperCase();
 const regions = "AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW".split(" ");
-const social = {linkedin:"LinkedIn", whatsapp:"WhatsApp", instagram:"Instagram", line:"LINE"};
+const social = {facebook:"Facebook",linkedin:"LinkedIn", whatsapp:"WhatsApp", instagram:"Instagram", line:"LINE"};
 
 let profiles = demo ? samples : [];
 let state = demo ? "ready" : "loading";
-let posterTitle = "METI CONNECT 2026";
 let adminKey = "";
 let bridge;
 const photoCache = new Map();
@@ -101,7 +142,11 @@ function localCall(action,payload) {
   const rows = JSON.parse(localStorage.getItem("meti-demo") || "[]");
   const row = rows.find(item => item.id === payload.id);
   const write = () => localStorage.setItem("meti-demo", JSON.stringify(rows));
-  if (action === "directory") return {profiles:[...samples,...rows.filter(item => item.status === "approved")],registrations:rows.length};
+  if (action === "directory") {
+    const approved = rows.filter(item => item.status === "approved")
+      .map(({key,pdf,publish,invite,status,...publicProfile}) => publicProfile);
+    return {profiles:[...samples,...approved]};
+  }
   if (action === "register" && row) {
     if (row.key !== payload.key) throw new Error("Invalid key");
     return {key:payload.key};
@@ -113,7 +158,7 @@ function localCall(action,payload) {
   if (action === "adminRemove") { rows.splice(rows.indexOf(row),1); write(); return {}; }
   if (action === "adminApprove") { row.status = "approved"; write(); return {}; }
   if (["update","adminUpdate"].includes(action)) {
-    const photo = payload.data.removePhoto ? "" : payload.data.photo || row.photo;
+    const photo = payload.data.photo || row.photo;
     Object.assign(row,payload.data,{photo,status:action === "update" ? "pending" : row.status});
     write(); return {};
   }
@@ -151,33 +196,32 @@ function render() {
   const codes = new Set(profiles.map(profile => profile.country));
   $("#country").replaceChildren(...countryOptions(codes,country,t("all")));
   const selected = $("#country").value;
-  const matches = profiles.filter(profile => (!selected || profile.country === selected) &&
-    [profile.name,profile.company,region(profile.country)].some(value => value.toLocaleLowerCase().includes(query)));
-  $("#total").textContent = state === "ready" ? profiles.length : "–";
-  $("#nations").textContent = state === "ready" ? codes.size : "–";
-  $("#companies").textContent = state === "ready" ? new Set(profiles.map(p => p.company.trim().toLocaleLowerCase())).size : "–";
+  const matches = profiles.filter(profile => {
+    const pref = prefectureById.get(profile.prefecture);
+    return (!selected || profile.country === selected) &&
+      [profile.name,profile.company,region(profile.country),pref?.name,pref?.ja,profile.city]
+        .some(value => value?.toLocaleLowerCase().includes(query));
+  });
   $("#result").textContent = state === "ready" ? (lang === "ja" ? matches.length+"件のプロフィール" : matches.length+" "+(matches.length === 1 ? "profile" : "profiles")) : t(state === "loading" ? "load" : "failed");
   $("#mode").textContent = demo ? t("sample") : "";
   $("#cards").replaceChildren();
   for (const profile of matches) {
     const card = $("#card").content.cloneNode(true);
-    $("h3",card).textContent = profile.name;
-    $(".role",card).textContent = profile.role;
-    $(".company span:last-child",card).textContent = profile.company;
+    $("strong",card).textContent = profile.name;
+    $(".company",card).textContent = [profile.company,prefectureName(profile.prefecture)].filter(Boolean).join(" · ");
     $(".country-pill",card).textContent = flags(profile.country)+" "+region(profile.country);
-    $(".card-link span:first-child",card).textContent = t("view");
     $(".card-link",card).addEventListener("click",() => openProfile(profile));
     icons(card);
     showPortrait($(".portrait",card),profile);
     $("#cards").append(card);
   }
   if (state === "ready" && !matches.length) $("#cards").append(el("p",t(profiles.length ? "none" : "empty"),"empty"));
+  if (currentPage() === "map") renderMap();
 }
 async function refresh() {
   try {
     const result = await call("directory");
     profiles = result.profiles;
-    posterTitle = result.posterTitle || "METI CONNECT 2026";
     state = "ready";
   } catch { state = "failed"; }
   render();
@@ -205,35 +249,61 @@ function safeLink(value) {
   try { const url = new URL(value); return url.protocol === "https:" && !url.username && !url.password ? url.href : ""; }
   catch { return ""; }
 }
+function portraitBox(profile) {
+  const box = el("div","","portrait");
+  const img = el("img");
+  img.alt = "";
+  box.append(img,el("span","","initials"));
+  showPortrait(box,profile);
+  return box;
+}
 function openProfile(profile) {
   openDialog(profile.name);
   const detail = el("div","","profile-detail");
-  const portrait = el("div","","portrait");
-  portrait.append(el("img"),el("span","","initials"),el("span",flags(profile.country)+" "+region(profile.country),"country-pill"));
-  $("img",portrait).alt = "";
-  showPortrait(portrait,profile);
-  detail.append(portrait,el("p",profile.role+" · "+profile.company));
-  if (profile.bio) detail.append(el("p",profile.bio));
-  if (profile.message) detail.append(el("blockquote",profile.message));
+  const meta = el("div","","profile-meta");
+  meta.append(el("p",profile.role),el("p",profile.company,"hint"));
+  meta.append(el("p",[region(profile.country),profile.city,prefectureName(profile.prefecture)].filter(Boolean).join(" · "),"hint"));
+  if (profile.quote) meta.append(el("blockquote",profile.quote));
+  detail.append(portraitBox(profile),meta);
   const links = el("div","","profile-links");
+  const publicLinks = [];
   Object.entries(social).forEach(([key,title]) => {
     const href = safeLink(profile[key]);
     if (!href) return;
+    publicLinks.push(href);
     const anchor = el("a",title+" ↗","button secondary");
-    anchor.href = href; anchor.target = "_blank"; anchor.rel = "noopener noreferrer";
+    anchor.href = href;
+    anchor.target = "_blank";
+    anchor.rel = "noopener noreferrer";
     links.append(anchor);
   });
-  detail.append(links);
+  if (publicLinks.length) detail.append(links);
+  const qrCard = el("figure");
+  const label = el("figcaption",t("qr"));
+  try {
+    const escape = value => String(value).replace(/\\/g,"\\\\").replace(/[\r\n]+/g,"\\n").replace(/([,;])/g,"\\$1");
+    const card = ["BEGIN:VCARD","VERSION:3.0","N:;"+escape(profile.name)+";;;","FN:"+escape(profile.name),
+      "ORG:"+escape(profile.company),"TITLE:"+escape(profile.role),...publicLinks.map(url => "URL:"+escape(url)),"END:VCARD"].join("\r\n")+"\r\n";
+    qrcode.stringToBytes = qrcode.stringToBytesFuncs["UTF-8"];
+    const code = qrcode(0,"M");
+    code.addData(card,"Byte");
+    code.make();
+    const img = el("img");
+    img.src = code.createDataURL(5);
+    img.alt = t("qr");
+    label.append(el("p",t("qrHint"),"hint"));
+    qrCard.append(img,label);
+  } catch { qrCard.append(el("p",t("qrError"),"hint")); }
+  detail.append(qrCard);
   body.append(detail);
 }
-
 function field(name,title,options = {}) {
-  const {type = "text",maxLength,value = "",required = false} = options;
+  const {type = "text",maxLength,value = "",required = false,choices} = options;
   const wrap = el("label",title);
   const input = el(["select","textarea"].includes(type) ? type : "input");
   if (input.tagName === "INPUT") input.type = type;
   input.name = name; input.required = required;
-  if (type === "select") input.append(...countryOptions(regions,value,t("select")));
+  if (type === "select") input.append(...(choices || countryOptions(regions,value,t("select"))));
   else if (type === "checkbox") { input.checked = Boolean(value); wrap.className = "check"; }
   else if (type !== "file") input.value = value;
   if (maxLength) input.maxLength = maxLength;
@@ -262,13 +332,35 @@ function profileForm(profile = {}, mode = "register", key = "") {
   for (const [name,maxLength] of [["name",90],["country",2],["role",100],["company",120]]) {
     grid.append(field(name,t(name),{maxLength,value:profile[name],required:true,type:name === "country" ? "select" : "text"}));
   }
-  form.append(grid,field("bio",t("bio"),{type:"textarea",value:profile.bio,maxLength:500}),field("message",t("message"),{type:"textarea",value:profile.message,maxLength:280}),el("p",t("socialHint"),"hint"));
+  const prefectureField = field("prefecture",t("prefecture"),{
+    type:"select",required:true,choices:prefectureOptions(prefectures,t("selectPref"),profile.prefecture)
+  });
+  grid.append(prefectureField,field("city",t("cities"),{maxLength:90,value:profile.city}));
+  const coords = el("div","","form-grid");
+  coords.append(field("latitude",t("latitude"),{type:"number",value:profile.latitude}),field("longitude",t("longitude"),{type:"number",value:profile.longitude}));
+  Object.assign($('[name="latitude"]',coords),{min:24,max:46,step:"any"});
+  Object.assign($('[name="longitude"]',coords),{min:122,max:146,step:"any"});
+  const quote = field("quote",t("quote"),{type:"textarea",value:profile.quote,required:true});
+  const textarea = $("textarea",quote);
+  textarea.rows = 2;
+  const count = el("span","","hint");
+  count.id = "quote-count";
+  textarea.setAttribute("aria-describedby",count.id);
+  function updateCount() {
+    const letters = Array.from(textarea.value);
+    if (letters.length > 100) textarea.value = letters.slice(0,100).join("");
+    count.textContent = Math.min(letters.length,100)+" / 100";
+  }
+  textarea.addEventListener("input",updateCount);
+  updateCount();
+  quote.append(count);
+  form.append(grid,coords,el("p",t("locationHint"),"hint"),quote,el("p",t("socialHint"),"hint"));
   const socials = el("div","","form-grid");
   Object.entries(social).forEach(([name,title]) => socials.append(field(name,title,{type:"url",value:profile[name],maxLength:300})));
-  const photoField = field("image",t("portrait"),{type:"file"});
+  const photoField = field("image",t("portrait"),{type:"file",required:!profile.photo && !profile.hasPhoto});
   const file = $("input",photoField); file.accept = "image/jpeg,image/png,image/webp";
   const crop = document.createElement("canvas");
-  crop.width = crop.height = 420; crop.hidden = true; crop.className = "crop-preview";
+  crop.width = 400; crop.height = 500; crop.hidden = true; crop.className = "crop-preview";
   const controls = el("div","","photo-controls");
   controls.hidden = true;
   const sliders = [["zoom",100,300,100],["horizontal",0,100,50],["vertical",0,100,50]].map(([name,min,max,value]) => {
@@ -280,8 +372,13 @@ function profileForm(profile = {}, mode = "register", key = "") {
   function drawCrop() {
     if (!image) return;
     const [zoom,x,y] = sliders.map(item => Number(item.value)/100);
-    const size = Math.min(image.naturalWidth,image.naturalHeight)/zoom;
-    crop.getContext("2d").drawImage(image,(image.naturalWidth-size)*x,(image.naturalHeight-size)*y,size,size,0,0,420,420);
+    const ratio = crop.width/crop.height;
+    const width = Math.min(image.naturalWidth,image.naturalHeight*ratio)/zoom;
+    const height = width/ratio;
+    const context = crop.getContext("2d");
+    context.fillStyle = "#fff";
+    context.fillRect(0,0,crop.width,crop.height);
+    context.drawImage(image,(image.naturalWidth-width)*x,(image.naturalHeight-height)*y,width,height,0,0,crop.width,crop.height);
   }
   sliders.forEach(input => input.addEventListener("input",drawCrop));
   const status = el("p","","form-status"); status.setAttribute("role","status");
@@ -299,11 +396,9 @@ function profileForm(profile = {}, mode = "register", key = "") {
     } catch { if (file.files[0] === selected) { status.textContent=t("badPhoto"); file.value=""; } }
     finally { URL.revokeObjectURL(url); }
   });
-  form.append(socials,photoField,crop,controls);
-  if (!isNew) {
-    form.append(field("removePhoto",t("removePhoto"),{type:"checkbox"}));
-  }
-  form.append(field("publish",t("publicConsent"),{type:"checkbox",required:true,value:!isNew}),field("poster",t("posterConsent"),{type:"checkbox",value:profile.poster}));
+  form.append(socials,photoField,el("p",t("photoHint"),"hint"),crop,controls,
+    field("publish",t("publicConsent"),{type:"checkbox",required:true,value:!isNew}),
+    field("pdf",t("pdfConsent"),{type:"checkbox",value:profile.pdf}));
   if (isNew) {
     if (!demo) form.append(field("invite",lang === "ja" ? "招待コード" : "Cohort invitation code",{required:true,maxLength:100,type:"password"}));
     const entry = field("draftKey",t("key"),{value:key});
@@ -315,14 +410,14 @@ function profileForm(profile = {}, mode = "register", key = "") {
   body.append(form);
   handleForm(form,status,async fields => {
     if (file.files.length && !image) throw new Error("Photo not ready");
-    const data = Object.fromEntries(["name","country","role","company","bio","message",...Object.keys(social)].map(name => [name,fields.get(name).trim()]));
+    const data = Object.fromEntries(["name","country","role","company","quote","city","prefecture","latitude","longitude",...Object.keys(social)].map(name => [name,fields.get(name).trim()]));
     for (const name of Object.keys(social)) {
       if (data[name] && !safeLink(data[name])) throw new Error("Invalid link");
     }
-    data.poster = fields.has("poster"); data.publish = fields.has("publish");
+    data.publish = fields.has("publish"); data.pdf = fields.has("pdf");
+    if (Boolean(data.latitude) !== Boolean(data.longitude)) throw new Error("Enter both coordinates");
     if (fields.has("invite")) data.invite = fields.get("invite");
-    data.removePhoto = fields.has("removePhoto");
-    if (image && !data.removePhoto) data.photo = crop.toDataURL("image/jpeg",.84);
+    if (image) data.photo = crop.toDataURL("image/jpeg",.84);
     await call(mode,{id,key,data});
     photoCache.delete(id);
     if (mode === "adminUpdate") { await adminDashboard(); void refresh(); return; }
@@ -357,7 +452,6 @@ async function adminDashboard() {
   const note = demo ? t("demoAdmin") : "";
   if (note) body.append(el("p",note,"hint"));
   body.append(el("p",records.length+" "+t("registrations"),"hint"));
-  if (records.length) body.append(button(t("export"),() => exportCsv(records)));
   for (const record of records) {
     const row = el("article","","admin-row");
     row.append(el("strong",record.name),el("p",record.company+" · "+t(record.status),"hint"));
@@ -380,96 +474,183 @@ async function adminDashboard() {
   }
   if (!records.length) body.append(el("p",t("noEntries"),"hint"));
 }
-function download(blob,name) {
-  const link = el("a");
-  link.href = URL.createObjectURL(blob); link.download = name;
-  document.body.append(link); link.click(); link.remove();
-  setTimeout(() => URL.revokeObjectURL(link.href),5000);
+const prefectures = window.METI_PREFECTURES;
+const prefectureById = new Map(prefectures.map(pref => [pref.id,pref]));
+const regionsJP = {"Hokkaido":"北海道","Tohoku":"東北","Kanto":"関東","Chubu":"中部","Kansai":"近畿","Chugoku":"中国","Shikoku":"四国","Kyushu & Okinawa":"九州・沖縄"};
+const regionColors = ["#8b6785","#a4738d","#bd7b94","#a97986","#c58b94","#b67983","#bf8485","#996d87"];
+const regionKeys = Object.keys(regionsJP);
+const svgNS = "http://www.w3.org/2000/svg";
+const prefName = pref => lang === "ja" ? pref.ja : pref.name;
+const prefectureName = id => prefectureById.has(id) ? prefName(prefectureById.get(id)) : "";
+let selectedRegion = "";
+let selectedPref = "";
+
+function svgNode(tag,attrs={},content) {
+  const node = document.createElementNS(svgNS,tag);
+  for (const [key,value] of Object.entries(attrs)) node.setAttribute(key,value);
+  if (content) node.textContent = content;
+  return node;
 }
-function exportCsv(records) {
-  const cols = ["name","country","role","company","bio","message",...Object.keys(social),"poster","status"];
-  const encode = value => {
-    const cell = String(value ?? "");
-    return '"'+(/^[\s]*[=+\-@]|^[\t\r\n]/.test(cell) ? "'" : "")+cell.replaceAll('"','""')+'"';
-  };
-  const csv = [cols.map(encode).join(","),...records.map(record => cols.map(key => encode(record[key])).join(","))].join("\r\n");
-  download(new Blob(["\ufeff",csv],{type:"text/csv;charset=utf-8"}),"meti-connect-2026.csv");
+function interactiveMapNode(node,label,activate) {
+  node.setAttribute("role","button");
+  node.setAttribute("tabindex","0");
+  node.setAttribute("aria-label",label);
+  node.addEventListener("click",activate);
+  node.addEventListener("keydown",event => {
+    if (["Enter"," "].includes(event.key)) { event.preventDefault(); activate(); }
+  });
+}
+function selectPref(id, focus = false) {
+  selectedPref = id;
+  const data = prefectureById.get(id);
+  if (data && selectedRegion && selectedRegion !== data.region) selectedRegion = "";
+  renderMap();
+  if (focus) $("#pref-filter").focus({preventScroll:true});
+}
+function projectedPoint(profile,pref) {
+  if (profile.latitude === "" || profile.longitude === "" || profile.latitude == null || profile.longitude == null) return [pref.x,pref.y];
+  const lon=Number(profile.longitude),lat=Number(profile.latitude);
+  if (!Number.isFinite(lon) || !Number.isFinite(lat) || lon < 122 || lon > 146 || lat < 24 || lat > 46) return [pref.x,pref.y];
+  const x = pref.inset ? (lon-122)*29+51 : (lon-128)*34+125;
+  const y = pref.inset ? (28.2-lat)*25+394 : (46.2-lat)*29+35;
+  return x >= 0 && x <= 820 && y >= 0 && y <= 568 ? [x,y] : [pref.x,pref.y];
+}
+function prefectureOptions(list,placeholder,value) {
+  const options = [new Option(placeholder,""),...list.map(pref => new Option(prefName(pref),pref.id))];
+  options.find(option => option.value === value)?.setAttribute("selected","");
+  return options;
+}
+function renderMap() {
+  const visible = prefectures.filter(pref => !selectedRegion || pref.region === selectedRegion);
+  const regionOptions = [new Option(t("allRegions"),""),...regionKeys.map(key => new Option(lang === "ja" ? regionsJP[key] : key,key))];
+  $("#region").replaceChildren(...regionOptions);
+  $("#region").value = selectedRegion;
+  $("#pref-filter").replaceChildren(...prefectureOptions(visible,t("prefectures"),selectedPref));
+  const shown = profiles.filter(profile => {
+    const pref = prefectureById.get(profile.prefecture);
+    return pref && (!selectedRegion || pref.region === selectedRegion) && (!selectedPref || pref.id === selectedPref);
+  });
+  const canvas = $("#atlas-japan");
+  canvas.replaceChildren();
+  const grid = Array.from({length:10},(_,i) => "M"+(i*91)+" 0V568").join("")+Array.from({length:8},(_,i) => "M0 "+(i*81)+"H820").join("");
+  canvas.append(svgNode("path",{d:grid,class:"map-grid"}),svgNode("rect",{class:"map-inset",x:37,y:375,width:192,height:157,rx:9}),
+    svgNode("text",{class:"atlas-caption",x:51,y:393},lang === "ja" ? "沖縄" : "OKINAWA"));
+  for (const pref of prefectures) {
+    const shape = svgNode("path",{d:pref.path,class:"pref-shape","data-prefecture":pref.id});
+    shape.style.setProperty("--region",regionColors[regionKeys.indexOf(pref.region)]);
+    shape.classList.toggle("is-selected",selectedPref === pref.id);
+    shape.classList.toggle("is-dim",Boolean(selectedRegion && pref.region !== selectedRegion));
+    shape.setAttribute("aria-pressed",String(selectedPref === pref.id));
+    shape.append(svgNode("title",{},prefName(pref)));
+    interactiveMapNode(shape,prefName(pref),() => selectPref(selectedPref === pref.id ? "" : pref.id,true));
+    canvas.append(shape);
+  }
+  const groups = new Map();
+  for (const profile of shown) {
+    const pref = prefectureById.get(profile.prefecture);
+    const [x,y] = projectedPoint(profile,pref);
+    const existing = [...groups.values()].find(group => group.pref.id === pref.id && Math.hypot(group.x-x,group.y-y)<19);
+    if (existing) existing.profiles.push(profile);
+    else groups.set(profile.id,{pref,x,y,profiles:[profile]});
+  }
+  for (const {pref,x,y,profiles:members} of groups.values()) {
+    const pin = svgNode("g",{class:"map-pin",transform:"translate("+x+" "+y+")"});
+    const label = prefName(pref)+" · "+members.map(person => person.name).join(", ");
+    pin.append(svgNode("title",{},label),svgNode("circle",{r:8.3}),svgNode("text",{y:4},String(members.length)));
+    interactiveMapNode(pin,label,() => {
+      if (members.length === 1) openProfile(members[0]);
+      else selectPref(pref.id,true);
+    });
+    canvas.append(pin);
+  }
+  const panel = $("#placements");
+  panel.replaceChildren();
+  $("#map-note").textContent = state === "ready" ? (demo ? t("sample") : "") : t(state === "loading" ? "load" : "failed");
+  if (state === "ready" && !shown.length) panel.append(el("p",t("noPlacements"),"hint"));
+  for (const person of shown) {
+    const card = el("button","","placement");
+    card.type = "button";
+    const text = el("span");
+    text.append(el("strong",person.name),el("small",person.company+" · "+person.role),
+      el("small",[person.city,prefectureName(person.prefecture)].filter(Boolean).join(", ")));
+    card.append(portraitBox(person),text);
+    card.addEventListener("click",() => openProfile(person));
+    panel.append(card);
+  }
+}
+function renderStories() {
+  const list = $("#stories");
+  list.replaceChildren();
+  const column = lang === "ja" ? 1 : 0;
+  $("#journal-intro").textContent = t(window.METI_CONTENT.illustrated ? "adventureIntro" : "realAdventureIntro");
+  for (const story of window.METI_CONTENT.stories) {
+    const article = el("article","","story");
+    const image = el("img");
+    image.src = story.image;
+    image.alt = "";
+    image.loading = "lazy";
+    const copy = el("div");
+    copy.append(el("span",story.place[column],"eyebrow section-label"),el("h3",story.title[column]),el("p",story.text[column]));
+    article.append(image,copy);
+    list.append(article);
+  }
+}
+function currentPage() {
+  const hash = location.hash.slice(1);
+  if (hash === "directory") return "yearbook";
+  return ["map","yearbook","adventures","farewell"].includes(hash) ? hash : "home";
+}
+function navigation(focus = false) {
+  const active = currentPage();
+  document.querySelectorAll("[data-page]").forEach(page => { page.hidden = page.id !== active; });
+  document.querySelectorAll("nav a").forEach(link => {
+    const current = link.hash === "#"+active;
+    link.classList.toggle("active",current);
+    if (current) link.setAttribute("aria-current","page");
+    else link.removeAttribute("aria-current");
+  });
+  if (active !== "farewell") $("#farewell-video").pause();
+  if (active === "map") renderMap();
+  if (focus) {
+    window.scrollTo({top:0,behavior:"instant"});
+    $("#"+active+" h2[tabindex]")?.focus({preventScroll:true});
+  }
+}
+function snow() {
+  const layer = $("#snow");
+  for (let i=0;i<26;i++) {
+    const flake = el("span");
+    flake.style.setProperty("--start",(i*37%101)+"%");
+    flake.style.setProperty("--size",(1+i%3)+"px");
+    flake.style.setProperty("--duration",(9+i%10)+"s");
+    flake.style.setProperty("--delay",(-i*.91)+"s");
+    layer.append(flake);
+  }
 }
 function imageFrom(src) {
   return new Promise((resolve,reject) => {
     const image = new Image();
-    image.onload = () => resolve(image); image.onerror = reject; image.src = src;
+    image.onload = () => resolve(image);
+    image.onerror = reject;
+    image.src = src;
   });
 }
-async function poster() {
-  openDialog(t("farewell"));
-  const status = el("p",t("wait"),"form-status"); status.setAttribute("role","status");
-  body.append(status);
-  const members = profiles.filter(profile => profile.poster);
-  if (!members.length) { status.textContent=t(state === "ready" ? "posterEmpty" : "failed"); return; }
-  try {
-    const [landscape, ...portraits] = await Promise.all([
-      imageFrom("assets/fuji.webp"),
-      ...members.map(async profile => {
-        const src = await portraitSource(profile);
-        return src ? imageFrom(src).catch(() => null) : null;
-      })
-    ]);
-    const columns = Math.min(6,Math.max(2,Math.ceil(Math.sqrt(members.length))));
-    const tile = 340, step = 385, margin = 95, top = 365;
-    const canvas = document.createElement("canvas");
-    canvas.className = "poster-preview";
-    canvas.width = margin*2 + columns*step - (step-tile);
-    canvas.height = top + Math.ceil(members.length/columns)*445+65;
-    const ctx = canvas.getContext("2d");
-    ctx.fillStyle="#fcf0e8"; ctx.fillRect(0,0,canvas.width,canvas.height);
-    ctx.drawImage(landscape,0,135,landscape.width,455,0,0,canvas.width,305);
-    ctx.fillStyle="#3c1228a8"; ctx.fillRect(0,0,canvas.width,305);
-    ctx.textAlign="center"; ctx.fillStyle="#fff2df";
-    ctx.font="bold 71px Georgia"; ctx.fillText(posterTitle,canvas.width/2,151,canvas.width-80);
-    ctx.font="27px system-ui";
-    ctx.fillText((demo ? t("demoPoster")+" · " : "")+t("dates"),canvas.width/2,219,canvas.width-80);
-    members.forEach((profile,i) => {
-      const x=margin+(i%columns)*step, y=top+Math.floor(i/columns)*445, image=portraits[i];
-      ctx.fillStyle="#ead1ca"; ctx.fillRect(x,y,tile,tile);
-      if (image) {
-        const size=Math.min(image.naturalWidth,image.naturalHeight);
-        ctx.drawImage(image,(image.naturalWidth-size)/2,(image.naturalHeight-size)*.36,size,size,x,y,tile,tile);
-      } else {
-        ctx.fillStyle="#862e46"; ctx.font="bold 78px Georgia"; ctx.fillText(initials(profile.name),x+tile/2,y+196);
-      }
-      ctx.fillStyle="#502035"; ctx.font="bold 31px system-ui";
-      ctx.fillText(profile.name,x+tile/2,y+381,tile);
-      ctx.font="24px system-ui";
-      ctx.fillText(region(profile.country),x+tile/2,y+416,tile);
-    });
-    canvas.setAttribute("aria-label",t("farewell"));
-    if (!dialog.open || !status.isConnected) return;
-    status.replaceWith(canvas);
-    body.append(button(t("download"),() => canvas.toBlob(blob => {
-      if (blob) download(blob,"meti-connect-2026-farewell.png");
-    },"image/png"),"primary"));
-  } catch { status.textContent=t("error"); }
-}
-
 function translate() {
   document.documentElement.lang = lang;
   document.querySelectorAll("[data-t]").forEach(node => { node.innerHTML = t(node.dataset.t); });
   document.querySelectorAll("[data-placeholder]").forEach(node => { node.placeholder = t(node.dataset.placeholder); });
   $("#language").setAttribute("aria-label",lang === "ja" ? "Switch to English" : "日本語に切り替える");
   $("#language").innerHTML = lang === "ja" ? '日 <span>·</span> EN' : 'EN <span>·</span> 日';
-  $("#official").href = "https://internshipprogram.go.jp/"+(lang === "ja" ? "intern/" : "english/intern/");
+  $("#official").href = "https://internshipprogram.go.jp/"+(lang === "ja" ? "" : "english/");
   $("#search").setAttribute("aria-label",t("search"));
   $("#country").setAttribute("aria-label",t("country"));
+  $("#close-dialog").setAttribute("aria-label",t("close"));
+  $("#region").setAttribute("aria-label",t("region"));
+  $("#pref-filter").setAttribute("aria-label",t("prefecture"));
+  renderStories();
   render();
 }
-function setTheme(theme) {
-  document.documentElement.dataset.theme = theme;
-  $("#theme [data-icon]").dataset.icon = theme === "dark" ? "sun" : "moon";
-  icons($("#theme"));
-  $("#theme").setAttribute("aria-pressed",String(theme === "dark"));
-}
-const actions = {join:() => profileForm(),edit:() => keyForm(),poster,admin:() => keyForm(true)};
+const actions = {join:() => profileForm(),edit:() => keyForm(),admin:() => keyForm(true)};
 document.addEventListener("click",event => {
   const action = event.target.closest("[data-action]")?.dataset.action;
   if (action && actions[action]) actions[action]();
@@ -477,15 +658,20 @@ document.addEventListener("click",event => {
 $("#close-dialog").addEventListener("click",() => dialog.close());
 $("#search").addEventListener("input",render);
 $("#country").addEventListener("change",render);
-$("#language").addEventListener("click",() => { lang = lang === "ja" ? "en" : "ja"; localStorage.setItem("meti-lang",lang); translate(); });
-$("#theme").addEventListener("click",() => {
-  const theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-  localStorage.setItem("meti-theme",theme); setTheme(theme);
+$("#region").addEventListener("change",event => {
+  selectedRegion = event.target.value;
+  selectedPref = "";
+  renderMap();
 });
-function navigation() { document.querySelectorAll("nav a").forEach(link => link.classList.toggle("active",link.hash === (location.hash || "#home"))); }
-window.addEventListener("hashchange",navigation);
-navigation();
-setTheme(localStorage.getItem("meti-theme") === "dark" ? "dark" : "light");
+$("#pref-filter").addEventListener("change",event => selectPref(event.target.value));
+$("#language").addEventListener("click",() => {
+  lang = lang === "ja" ? "en" : "ja";
+  localStorage.setItem("meti-lang",lang);
+  translate();
+});
+window.addEventListener("hashchange",() => navigation(true));
+snow();
 icons();
 translate();
+navigation();
 void refresh();

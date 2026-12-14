@@ -1,15 +1,15 @@
 ﻿const WEBSITE_ORIGINS = ["https://nitin-mane.github.io"];
 const LIMIT = 120;
-const CONSENT_VERSION = "2026-12-14";
-const FIELDS = {name:90,country:2,role:100,company:120,bio:500,message:280,linkedin:300,whatsapp:300,instagram:300,line:300};
+const CONSENT_VERSION = "2026-12-14-yearbook";
+const FIELDS = {name:90,country:2,role:100,company:120,quote:100,prefecture:2,city:90,latitude:20,longitude:20,linkedin:300,whatsapp:300,instagram:300,line:300,facebook:300};
 const HEADERS = {
-  Interns:["id","keyHash","status","name","country","role","company","bio","linkedin","whatsapp","instagram","line","createdAt","updatedAt"],
+  Interns:["id","keyHash","status","name","country","role","company","bio","linkedin","whatsapp","instagram","line","createdAt","updatedAt","quote","prefecture","city","latitude","longitude","facebook"],
   Countries:["code","nameEn","nameJa","flag"],
   Photos:["id","fileId","updatedAt"],
   Messages:["id","message","updatedAt"],
   Admins:["keyHash","label","enabled"],
   Settings:["key","value"],
-  Consent:["id","publish","poster","version","updatedAt"],
+  Consent:["id","publish","poster","version","updatedAt","pdf"],
   Activity_Log:["time","id","action"]
 };
 
@@ -28,11 +28,11 @@ function setup_() {
   const sheet = SpreadsheetApp.openById(props.getProperty("SHEET_ID"));
   Object.entries(HEADERS).forEach(([name,headers]) => {
     const tab = sheet.getSheetByName(name) || sheet.insertSheet(name);
-    if (!tab.getLastRow()) tab.appendRow(headers);
+    tab.getRange(1,1,1,headers.length).setValues([headers]);
     tab.setFrozenRows(1);
   });
   const settings = sheet.getSheetByName("Settings");
-  if (settings.getLastRow() === 1) settings.getRange(2,1,2,2).setValues([["posterTitle","METI CONNECT 2026"],["acceptingRegistrations","yes"]]);
+  if (settings.getLastRow() === 1) settings.appendRow(["acceptingRegistrations","yes"]);
   const countrySheet = sheet.getSheetByName("Countries");
   if (countrySheet.getLastRow() === 1) {
     const values = COUNTRY_NAMES.map(([code,nameEn,nameJa]) => [
@@ -128,11 +128,9 @@ function write_(db,requests,name,data,rowIndex) {
   if (rowIndex == null) requests.push({appendCells:{sheetId,rows,fields:"userEnteredValue"}});
   else requests.push({updateCells:{start:{sheetId,rowIndex,columnIndex:0},rows,fields:"userEnteredValue"}});
 }
-function public_(intern,consent,message,photo) {
-  const keys = ["id","name","country","role","company","bio","linkedin","whatsapp","instagram","line"];
-  return Object.assign(Object.fromEntries(keys.map(key => [key,intern[key]])),{
-    message:message?.message || "",hasPhoto:Boolean(photo?.fileId),poster:consent?.poster === true
-  });
+function public_(intern,photo) {
+  const keys = ["id","name","country","role","company","quote","prefecture","city","latitude","longitude","linkedin","whatsapp","instagram","line","facebook"];
+  return {...Object.fromEntries(keys.map(key => [key,intern[key] ?? ""])),hasPhoto:Boolean(photo?.fileId)};
 }
 function keyed_(records) {
   return new Map(records.map(record => [record.id,record]));
@@ -142,11 +140,17 @@ function validate_(data) {
   const result = {};
   Object.entries(FIELDS).forEach(([key,max]) => {
     const value = typeof data[key] === "string" ? data[key].trim() : "";
-    if (value.length > max || (["name","country","role","company"].includes(key) && !value)) fail_("Check required fields and length limits.");
-    if (["linkedin","whatsapp","instagram","line"].includes(key) && value && !/^https:\/\/[a-z\d][a-z\d.-]+(?::\d+)?(?:[/?#][^\s\\]*)?$/i.test(value)) fail_("Enter a valid HTTPS social URL.");
+    if (Array.from(value).length > max || (["name","country","role","company","quote","prefecture"].includes(key) && !value)) fail_("Check required fields and length limits.");
+    if (["linkedin","whatsapp","instagram","line","facebook"].includes(key) && value && !/^https:\/\/[a-z\d][a-z\d.-]+(?::\d+)?(?:[/?#][^\s\\]*)?$/i.test(value)) fail_("Enter a valid HTTPS social URL.");
     result[key] = value;
   });
   if (!COUNTRY_CODES.split(" ").includes(result.country)) fail_("Choose a valid country or region.");
+  if (!/^(?:0[1-9]|[1-3][0-9]|4[0-7])$/.test(result.prefecture)) fail_("Choose a valid prefecture.");
+  if (result.latitude || result.longitude) {
+    const decimal = /^\d{2,3}(?:\.\d+)?$/;
+    const lat = Number(result.latitude), lon = Number(result.longitude);
+    if (!decimal.test(result.latitude) || !decimal.test(result.longitude) || lat < 24 || lat > 46 || lon < 122 || lon > 146) fail_("Enter both public office coordinates in Japan.");
+  }
   return result;
 }
 function photoBlob_(value,id) {
@@ -172,18 +176,17 @@ function run_(action,request) {
   const interns = read_(db,"Interns");
   const consents = keyed_(read_(db,"Consent"));
   const photos = keyed_(read_(db,"Photos"));
-  const messages = keyed_(read_(db,"Messages"));
-  const settings = (action === "directory" || action === "register") ? Object.fromEntries(read_(db,"Settings").map(entry => [entry.key,entry.value])) : {};
+  const settings = action === "register" ? Object.fromEntries(read_(db,"Settings").map(entry => [entry.key,entry.value])) : {};
   const visible = intern => intern?.status === "approved" && consents.get(intern.id)?.publish === true;
-  const serialize = intern => public_(intern,consents.get(intern.id),messages.get(intern.id),photos.get(intern.id));
-  if (action === "directory") return {profiles:interns.filter(visible).map(serialize),posterTitle:settings.posterTitle};
-  if (action === "adminList") return interns.filter(intern => intern.status !== "removed").map(intern => ({...serialize(intern),status:intern.status}));
+  const serialize = intern => public_(intern,photos.get(intern.id));
+  const editable = intern => ({...serialize(intern),pdf:consents.get(intern.id)?.pdf === true});
+  if (action === "directory") return {profiles:interns.filter(visible).map(serialize)};
+  if (action === "adminList") return interns.filter(intern => intern.status !== "removed").map(intern => ({...editable(intern),status:intern.status}));
 
   const id = String(request.id || "");
   if (!/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(id)) fail_("Invalid profile ID.");
   const intern = interns.find(item => item.id === id);
   const previousPhoto = photos.get(id);
-  const previousMessage = messages.get(id);
   const previousConsent = consents.get(id);
   if (action === "photo") {
     if (!visible(intern) || !previousPhoto?.fileId) fail_("Portrait unavailable.");
@@ -200,7 +203,7 @@ function run_(action,request) {
   } else if (!intern || intern.status === "removed" || (!isAdmin && !owns)) {
     fail_("Profile or editing key not found.");
   }
-  if (action === "getMine") return serialize(intern);
+  if (action === "getMine") return editable(intern);
 
   const now = new Date().toISOString();
   const requests = [];
@@ -210,22 +213,22 @@ function run_(action,request) {
     write_(db,requests,"Interns",{...intern,status:"approved",updatedAt:now},intern.sheetRow);
   } else if (action === "adminRemove") {
     write_(db,requests,"Interns",{id,status:"removed",updatedAt:now},intern.sheetRow);
-    write_(db,requests,"Consent",{id,publish:false,poster:false,version:CONSENT_VERSION,updatedAt:now},previousConsent?.sheetRow);
-    write_(db,requests,"Messages",{id,updatedAt:now},previousMessage?.sheetRow);
+    write_(db,requests,"Consent",{id,publish:false,poster:false,pdf:false,version:CONSENT_VERSION,updatedAt:now},previousConsent?.sheetRow);
+    const legacyMessage = read_(db,"Messages").find(record => record.id === id);
+    if (legacyMessage) write_(db,requests,"Messages",{id,updatedAt:now},legacyMessage.sheetRow);
     fileId = "";
   } else {
     const data = validate_(request.data);
-    if (request.data.removePhoto === true) fileId = "";
-    else if (request.data.photo) {
+    if (!fileId && !request.data.photo) fail_("A portrait is required.");
+    if (request.data.photo) {
       const blob = photoBlob_(request.data.photo,id);
       fileId = DriveApp.getFolderById(db.props.getProperty("FOLDER_ID")).createFile(blob).getId();
     }
     write_(db,requests,"Interns",{
-      ...data,id,keyHash:isNew ? digest_(key) : intern.keyHash,status:action === "adminUpdate" ? intern.status : "pending",
+      ...intern,...data,id,keyHash:isNew ? digest_(key) : intern.keyHash,status:action === "adminUpdate" ? intern.status : "pending",
       createdAt:intern?.createdAt || now,updatedAt:now
     },intern?.sheetRow);
-    write_(db,requests,"Messages",{id,message:data.message,updatedAt:now},previousMessage?.sheetRow);
-    write_(db,requests,"Consent",{id,publish:true,poster:request.data.poster === true,version:CONSENT_VERSION,updatedAt:now},previousConsent?.sheetRow);
+    write_(db,requests,"Consent",{id,publish:true,poster:previousConsent?.poster === true,pdf:request.data.pdf === true,version:CONSENT_VERSION,updatedAt:now},previousConsent?.sheetRow);
   }
   if (fileId !== (previousPhoto?.fileId || "")) write_(db,requests,"Photos",{id,fileId,updatedAt:now},previousPhoto?.sheetRow);
   write_(db,requests,"Activity_Log",{id,time:now,action});

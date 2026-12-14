@@ -1,40 +1,44 @@
 ﻿# METI Connect 2026
 
-A participant-run yearbook for the November–December 2026 cohort of the METI Japan Internship Program. The official schedule lists November 4 as the arrival date and December 20 as the departure date for the second in-person term. [METI program schedule](https://internshipprogram.go.jp/english/intern/)
+Participant-run yearbook for the November–December 2026 cohort. The program schedule lists November 4 as arrival and December 20 as departure for the second in-person term. [Official METI Japan Internship Program](https://internshipprogram.go.jp/english/)
 
-## Preview
+## Website preview
 
-Run this from the project root, then open [http://localhost:8000](http://localhost:8000).
+From this directory run `python -m http.server 8000` and open [http://localhost:8000](http://localhost:8000).
+
+- The Internship Map has boundaries for all 47 prefectures, region and prefecture filters, and clickable host-placement pins. A pin opens the associated intern or the list for that prefecture. Enter both coordinates for a public host office if available. Other placements use a prefecture reference point.
+- The Yearbook presents white-background portraits with the intern's name and company. The profile dialog includes the 100-character quote, public social links and a scannable vCard. The vCard QR is generated on the device.
+- Adventures is an illustrated journal. Edit `content.js` with approved stories and their locally stored images. Set `illustrated` to `false` when replacing the illustrated entries with real cohort stories.
+- Farewell Film plays an original, captioned 29-second illustrated film with an instrumental score and Christmas and New Year greetings. Replace the MP4, captions, poster and film caption with the approved cohort film when it is available.
+
+With the Apps Script endpoint empty, demo profiles and additions saved in the current browser are shown. Sample participants, placements and adventure scenes are illustrative. The site provides no visitor download button. The PDF is an organizer artifact and is kept outside the deployed website.
+
+## Setup on Apps Script, Sheets and Drive
+
+1. Open [Apps Script](https://script.google.com/) with the Google account that will own the yearbook. Create a standalone script, add [Code.gs](backend/Code.gs) and the HTML file [Bridge](backend/Bridge.html). Enable the manifest editor and use [appsscript.json](backend/appsscript.json), which adds the advanced Google Sheets service. Enable the Sheets API in Cloud Console if using a standard Cloud project. [Advanced services](https://developers.google.com/apps-script/guides/services/advanced)
+2. Set `WEBSITE_ORIGINS` in `Code.gs` to the final METI site origin without a path. Run `setup_` from the editor. It creates the `METI_Connect_2026` spreadsheet and private Drive folder and, for a fresh install, logs the administrator key and registration invitation. Run it again after upgrading an existing installation to add the yearbook columns while preserving prior rows.
+3. Keep the spreadsheet and Drive folder restricted. Share the invitation code with the cohort and keep the admin key private. `rotateInvitation_` and `addAdmin_` issue replacements. Change `acceptingRegistrations` in **Settings** to `no` to pause registrations.
+4. Deploy the web app as the owner with **Anyone** access. Set the resulting HTTPS URL ending in `/exec` in [config.js](config.js). Update the deployment version after Apps Script changes. [Apps Script web apps](https://developers.google.com/apps-script/guides/web)
+5. Test a fictional profile in a private browser session. Submit a white-background portrait, quote, social links and placement. Review and approve the entry from **Admin**, verify the map pin and contact QR, and remove the test profile.
+
+Invited participants retain their editing key. Profile changes return to moderation. The site collects the portrait itself, public host-placement information and links supplied for publication. The optional PDF consent is tracked separately in the **Consent** tab. Admins can approve, modify and remove profiles. When a profile is removed, its portrait is trashed and its details are cleared. The private activity log retains the record ID and action.
+
+## Standalone GitHub Pages address
+
+The project is stored in [Nitin-Mane/meti-connect-2026](https://github.com/Nitin-Mane/meti-connect-2026). Pages under the personal account inherited its existing custom domain, so Pages was disabled for the METI repository. An independent GitHub Pages URL can use a GitHub organization without a custom domain or a dedicated custom domain on the METI repository. No changes are needed to the personal website repository. [GitHub Pages domain inheritance](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/about-custom-domains-and-github-pages#using-a-custom-domain-across-multiple-repositories)
+
+## Organizer PDF and film
+
+Run `python tools/build_yearbook.py` with Pillow and PyMuPDF installed to generate the five-page illustrated preview. To create the cohort edition, assemble a private JSON array with profile details and local portrait paths, including the approval status and the separately recorded PDF consent. The script reads only records where `status` is `"approved"` and `pdf` is `true`. Use the same fields as `sampleProfiles` in `content.js`, plus those two fields. Paths can be absolute or relative to the JSON file.
 
 ```powershell
-python -m http.server 8000
+python tools/build_yearbook.py --profiles 'D:/Private/approved-meti.json' --output 'D:/Private/METI-Connect-2026-Yearbook.pdf'
 ```
 
-With the endpoint empty in [config.js](config.js), the site opens in demo mode. The four initial profiles and portraits are fictional. Registration, private editing keys, moderation and the poster use records saved in the current browser. Use fictional details when testing. The footer’s **Admin** link opens the demo dashboard.
+Keep the real JSON, portraits and PDF outside the published files. To rebuild the illustrated closing film, run `python tools/build_farewell.py` with Pillow, NumPy and imageio-ffmpeg installed.
 
-## Deploy Apps Script, Sheets and Drive
+## Assets and credits
 
-1. Open [Apps Script](https://script.google.com/) with the Google account that will own the yearbook. Create a standalone project named **METI Connect 2026**.
-2. Paste [Code.gs](backend/Code.gs) into the script file. Create an HTML file named **Bridge** and paste [Bridge.html](backend/Bridge.html) into it. Enable **Show appsscript.json manifest file in editor** under Project Settings and replace the manifest with [appsscript.json](backend/appsscript.json). The manifest enables the advanced Google Sheets service. For projects using a standard Google Cloud project, enable the Google Sheets API in Cloud Console as well. [Advanced services documentation](https://developers.google.com/apps-script/guides/services/advanced)
-3. Set `WEBSITE_ORIGINS` to the origin of the published METI site, without the project path. The value in the source is a placeholder based on the original URL example. For local testing against a live deployment, temporarily include `http://localhost:8000` and update the deployment version.
-4. Run `setup_` from the editor and authorize the requested Sheets and Drive access. The execution log gives you the spreadsheet and folder links, the administrator key and the cohort invitation code. Save the administrator key privately and share the invitation code only with cohort members. Keep the spreadsheet and photo folder restricted.
-5. Choose **Deploy → New deployment → Web app**. Use **Execute as me** and allow access to **Anyone** so visitors can view approved profiles without a Google account. Some Workspace administrators restrict this setting. Copy the deployment URL ending in `/exec` into `endpoint` in [config.js](config.js). After backend edits, create a new deployment version through **Deploy → Manage deployments**. [Apps Script web app documentation](https://developers.google.com/apps-script/guides/web)
-6. The standalone [METI repository](https://github.com/Nitin-Mane/meti-connect-2026) contains the project on `main`. GitHub Pages under this account inherits the personal site's custom domain. For an independent address, publish from a GitHub organization that has no personal-site custom domain, or configure a separate custom domain on the METI repository. In the publishing repository's **Settings → Pages**, select **Deploy from a branch**, then **main** and **/ (root)**. [GitHub Pages custom domain behavior](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/about-custom-domains-and-github-pages#using-a-custom-domain-across-multiple-repositories)
-7. Open the public URL in a private browser window. Test a fictional registration with an uploaded portrait, verify its row and Drive file, open the Admin dashboard to approve it, check the public profile and poster export, then remove the test profile.
-
-The static site loads a hidden Apps Script HTML bridge. It sends requests over `postMessage` and uses `google.script.run` inside the bridge. Both sides validate message origins, and Apps Script validates authorization and consent before processing requests. The portrait folder remains private. The web app serves approved portraits inline for the gallery and Canvas PNG export.
-
-## Moderating the yearbook
-
-- **Interns** holds profile fields, moderation status and hashed editing keys.
-- **Countries** contains region codes, English and Japanese names, and flag symbols.
-- **Photos** maps profiles to private Drive files. **Messages** holds farewell messages.
-- **Admins** contains hashed administrator keys. Disable a key by clearing its enabled checkbox or setting it to `FALSE`. Run `addAdmin_` in the editor to issue a new one.
-- **Settings** controls the title printed on the poster and accepts `yes` or `no` under `acceptingRegistrations`. Run `rotateInvitation_` to issue a replacement cohort invitation code.
-- **Consent** tracks permission for public publication and separate permission for downloadable posters. **Activity_Log** tracks registrations, edits, approvals and removals by profile ID.
-
-The invitation code gates sign-ups. Each participant keeps their own private editing key. Submissions and participant edits wait for admin approval. Approved profiles and their submitted social links are public. The poster includes only approved profiles with separate poster consent. Admins can modify or remove profiles and export the visible profile data and moderation status to CSV. Removal clears the profile, trashes its portrait and retains an internal ID for audit history. Copies visitors have already downloaded remain with those visitors.
-
-## Artwork
-
-The built-in image generator created the [Mount Fuji banner](assets/fuji.webp) and the [four demonstration portraits](assets). The banner prompt requested a panoramic Japanese woodblock editorial landscape with Mount Fuji, a vermilion sun and sakura, a burgundy and blush palette, open space for ivory text, and no lettering or watermark. The portrait prompt requested a single four-panel editorial contact sheet of fictional Indian, Vietnamese, Indonesian and Thai young professionals, with relaxed expressions, warm colored backgrounds, soft daylight and no lettering. The assets were cropped or converted to WebP for the site.
+- The built-in image generator produced the [winter Fuji banner](assets/fuji-night.webp), four white-background [sample portraits](assets/portrait-1.webp) and the [illustrated adventure triptych](assets/adventure-tokyo.webp). The prompts requested a cinematic snowy Mount Fuji landscape at blue hour with a pagoda and room for headlines; four fictional, forward-facing studio headshots on pure white; and Tokyo at night, Kyoto torii and a bowl of ramen as three matching travel-film stills. The earlier woodblock Fuji image is used as the film chapter thumbnail.
+- The prefecture geometries derive from [Natural Earth via winterwang/japan-map](https://github.com/winterwang/japan-map). The website uses a simplified geometric projection and an Okinawa inset. Small offshore islands may be omitted at this scale.
+- The bundled [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) library is MIT-licensed. The closing film's instrumental music was composed and synthesized in the included film script.

@@ -3,51 +3,76 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Participant-run digital yearbook for the November–December 2026 METI Japan Internship cohort.">
-<meta name="theme-color" content="#fbf7f3">
-<title>METI Connect 2026 | Cohort Yearbook</title>
+<meta name="theme-color" content="#110e17">
+<meta name="description" content="A digital yearbook for the November–December 2026 METI Japan Internship cohort.">
+<title>METI Connect 2026 | Japan Internship Yearbook</title>
 <link rel="icon" href="assets/sakura.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500;1,600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 <script src="config.js" defer></script>
+<script src="content.js" defer></script>
+<script src="assets/japan-data.js" defer></script>
+<script src="assets/qrcode.js" defer></script>
 <script src="app.js" defer></script>
 </head>
 <body>
 <header class="site-header"><div class="shell top">
-<a class="brand" href="#home"><img src="assets/sakura.svg" alt=""><span>METI CONNECT <b>2026</b><small data-t="yearbook">COHORT YEARBOOK</small></span></a>
+<a class="brand" href="#home"><img src="assets/sakura.svg" alt=""><span>METI CONNECT <b>2026</b><small data-t="yearbook">JAPAN INTERNSHIP YEARBOOK</small></span></a>
 <nav aria-label="Main navigation">
-<a href="#home" data-t="home" class="active">Home</a><a href="#directory" data-t="directory">Directory</a><a href="#farewell" data-t="farewell">Farewell Poster</a>
+<a href="#home" data-t="home">Home</a><a href="#map" data-t="map">Internship Map</a><a href="#yearbook" data-t="directory">Yearbook</a><a href="#adventures" data-t="adventures">Adventures</a><a href="#farewell" data-t="farewell">Farewell Film</a>
 </nav>
-<div class="header-actions"><button class="icon-button language" id="language" type="button" aria-label="Switch language">EN <span>·</span> 日</button><button class="icon-button" id="theme" type="button" aria-label="Toggle dark mode"><span data-icon="moon"></span></button><button class="button primary" data-action="join"><span data-icon="plus"></span><span data-t="join">Join Yearbook</span></button></div>
+<div class="header-actions"><button class="icon-button language" id="language" type="button" aria-label="Switch language">EN <span>·</span> 日</button><button class="button primary" data-action="join"><span data-icon="plus"></span><span data-t="join">Add profile</span></button></div>
 </div></header>
 <main>
-<section class="hero" id="home"><div class="shell hero-inner">
-<div class="hero-copy"><div class="eyebrow hero-label"><span></span><span data-t="heroTag">JAPAN INTERNSHIP · NOV–DEC 2026</span></div>
-<h1>METI CONNECT<br><em>2026</em></h1>
+<div class="page" id="home" data-page>
+<section class="hero">
+<div class="hero-art"></div><div class="snow" id="snow" aria-hidden="true"></div>
+<div class="shell hero-inner">
+<div class="hero-copy"><div class="eyebrow hero-label"><i></i><span data-t="heroTag">NOVEMBER 4 — DECEMBER 20, 2026</span></div>
+<h1>Japan Internship<br><em>Yearbook.</em></h1>
 <p class="hero-tagline" data-t="tagline">Different Nations. One Journey.<br>Lifelong Connections.</p>
-<div class="hero-actions"><a class="button paper" href="#directory"><span data-icon="users"></span><span data-t="meet">Explore the cohort</span><span data-icon="arrow"></span></a><button class="button outline" data-action="join"><span data-icon="plus"></span><span data-t="add">Add my profile</span></button></div></div>
-<aside class="edition"><span lang="ja">一期一会</span><small data-t="edition">THE JAPAN EDITION</small></aside>
+<div class="hero-actions"><a class="button primary" href="#yearbook"><span data-t="meet">Explore the yearbook</span><span data-icon="arrow"></span></a><a class="button outline" href="#map"><span data-icon="pin"></span><span data-t="map">Internship Map</span></a></div></div>
+<p class="hero-kanji" lang="ja" aria-hidden="true">一期一会</p>
 </div></section>
-<div class="shell stats-wrap"><div class="stats">
-<div><span class="stat-icon" data-icon="users"></span><div><strong id="total">–</strong><small data-t="profiles">Yearbook profiles</small></div></div>
-<div><span class="stat-icon" data-icon="globe"></span><div><strong id="nations">–</strong><small data-t="countries">Countries represented</small></div></div>
-<div><span class="stat-icon" data-icon="building"></span><div><strong id="companies">–</strong><small data-t="hosts">Host companies</small></div></div>
-<div><span class="stat-icon" data-icon="calendar"></span><div><strong class="stat-date" data-t="dates">Nov 4 – Dec 20</strong><small data-t="term">Second in-person term</small></div></div>
-</div></div>
-<section class="shell directory" id="directory">
-<div class="eyebrow section-label"><img src="assets/sakura.svg" alt=""><span data-t="directoryTag">THE COHORT DIRECTORY</span></div>
-<div class="section-intro"><div><h2 data-t="meetTitle">Meet the <em>cohort.</em></h2><p data-t="meetText">Get to know the people who made Japan feel a little more like home.</p></div><button class="button secondary" data-action="edit"><span data-icon="edit"></span><span data-t="edit">Edit my profile</span></button></div>
-<div class="filters"><label class="search"><span data-icon="search"></span><input id="search" type="search" aria-label="Search profiles" placeholder="Search by name or host company…" data-placeholder="search"></label><label class="country"><span data-icon="globe"></span><select id="country" aria-label="Filter by country"></select></label></div>
+<section class="shell chapter-section">
+<div class="section-intro"><div><div class="eyebrow section-label"><i></i><span data-t="edition">THE NOVEMBER–DECEMBER COHORT</span></div><h2 data-t="chapters">The yearbook <em>chapters.</em></h2></div><p data-t="meetText">The people, places and memories that shaped a winter in Japan.</p></div>
+<div class="chapter-grid">
+<a class="chapter chapter-map" href="#map"><span class="chapter-image"></span><span class="chapter-info"><span data-icon="pin"></span><strong data-t="map">Internship Map</strong><span data-icon="arrow"></span></span></a>
+<a class="chapter chapter-people" href="#yearbook"><span class="chapter-image"></span><span class="chapter-info"><span data-icon="users"></span><strong data-t="directory">Yearbook</strong><span data-icon="arrow"></span></span></a>
+<a class="chapter chapter-adventure" href="#adventures"><span class="chapter-image"></span><span class="chapter-info"><span data-icon="mountain"></span><strong data-t="adventures">Adventures</strong><span data-icon="arrow"></span></span></a>
+<a class="chapter chapter-film" href="#farewell"><span class="chapter-image"></span><span class="chapter-info"><span data-icon="play"></span><strong data-t="farewell">Farewell Film</strong><span data-icon="arrow"></span></span></a>
+</div>
+</section>
+</div>
+<section class="page shell inner-page" id="map" data-page hidden>
+<div class="page-header"><div class="eyebrow section-label"><i></i><span data-t="mapKicker">PLACEMENTS ACROSS JAPAN</span></div><h2 tabindex="-1" data-t="mapTitle">Internship <em>Map.</em></h2><p data-t="mapIntro">Explore host companies and meet the interns working across Japan.</p></div>
+<div class="map-layout">
+<div class="atlas"><svg id="atlas-japan" viewBox="0 0 820 568" role="group" aria-label="Map of Japan with 47 prefectures"></svg><div class="map-attribution"><a href="https://github.com/winterwang/japan-map" data-t="mapSource">Map data · Natural Earth</a></div></div>
+<aside class="placements">
+<label class="location-filter"><span data-t="region">Region</span><select id="region" aria-label="Region"></select></label>
+<label class="location-filter"><span data-t="prefecture">Prefecture</span><select id="pref-filter" aria-label="Prefecture"></select></label>
+<p id="map-note" class="hint" role="status"></p><div id="placements"></div>
+<p class="hint" data-t="mapHint">Pins use public host-office coordinates where available, or a prefecture reference point.</p>
+</aside></div>
+</section>
+<section class="page shell inner-page directory" id="yearbook" data-page hidden>
+<div class="page-header"><div class="eyebrow section-label"><i></i><span data-t="directoryTag">THE NOVEMBER–DECEMBER COHORT</span></div><h2 tabindex="-1" data-t="meetTitle">Meet the <em>cohort.</em></h2><p data-t="rosterIntro">Select an intern to see their quote, social links and business-card QR.</p></div>
+<div class="filters"><label class="search"><span data-icon="search"></span><input id="search" type="search" aria-label="Search profiles" placeholder="Search by name, company or prefecture…" data-placeholder="search"></label><label class="country"><span data-icon="globe"></span><select id="country" aria-label="Filter by country"></select></label><button class="button secondary" data-action="edit"><span data-icon="edit"></span><span data-t="edit">Edit my profile</span></button></div>
 <div class="result-line"><span id="result" role="status"></span><span id="mode"></span></div><div class="cards" id="cards"></div>
 </section>
-<section class="shell" id="farewell"><div class="farewell-panel">
-<div><div class="eyebrow" data-t="keepsake">A COHORT KEEPSAKE</div><h2 data-t="farewellTitle">Take the memories <em>with you.</em></h2><p data-t="farewellText">Create a high-resolution farewell poster with the names and portraits of the people who opted in.</p><button class="button paper" data-action="poster"><span data-icon="download"></span><span data-t="makePoster">Create farewell poster</span></button></div><div class="farewell-stamp" lang="ja" aria-hidden="true">絆</div>
-</div></section>
+<section class="page shell inner-page" id="adventures" data-page hidden>
+<div class="page-header"><div class="eyebrow section-label"><i></i><span data-t="adventureKicker">A WINTER JOURNAL</span></div><h2 tabindex="-1" data-t="adventureTitle">Beyond the <em>office.</em></h2><p id="journal-intro" data-t="adventureIntro">Three illustrated chapters for the cohort’s field notes.</p></div>
+<div class="adventure-grid" id="stories"></div>
+</section>
+<section class="page shell inner-page" id="farewell" data-page hidden>
+<div class="page-header"><div class="eyebrow section-label"><i></i><span data-t="farewellKicker">THE CLOSING CHAPTER</span></div><h2 tabindex="-1" data-t="farewellTitle">Until we <em>meet again.</em></h2><p data-t="farewellText">A winter farewell with an original instrumental score.</p></div>
+<figure class="film-frame"><video id="farewell-video" controls controlslist="nodownload" disableremoteplayback playsinline preload="none" poster="assets/fuji-night.webp" aria-label="METI Connect farewell film"><source src="assets/farewell.mp4" type="video/mp4"><track kind="captions" src="assets/farewell.vtt" srclang="en" label="English"></video><figcaption id="film-caption" data-t="filmNote">Illustrated edition · Merry Christmas and Happy New Year.</figcaption></figure>
+</section>
 </main>
-<footer class="shell footer"><div><a class="brand" href="#home"><img src="assets/sakura.svg" alt=""><span>METI CONNECT <b>2026</b></span></a><p data-t="credit">A participant-run yearbook for the November–December cohort.</p></div><div class="footer-links"><a id="official" href="https://internshipprogram.go.jp/english/intern/" data-t="official">Official program ↗</a><button data-action="admin" data-t="admin">Admin</button></div></footer>
+<footer class="shell footer"><div><a class="brand" href="#home"><img src="assets/sakura.svg" alt=""><span>METI CONNECT <b>2026</b></span></a><p data-t="credit">A participant-run yearbook for the November–December cohort.</p></div><div class="footer-links"><a id="official" href="https://internshipprogram.go.jp/english/" data-t="official">Official program ↗</a><button data-action="admin" data-t="admin">Admin</button></div></footer>
 <dialog id="dialog" aria-labelledby="dialog-title"><div class="dialog-top"><h2 id="dialog-title"></h2><button id="close-dialog" type="button" class="icon-button" aria-label="Close">×</button></div><div id="dialog-body"></div></dialog>
-<template id="card"><article class="card"><div class="portrait"><img src="" alt="" loading="lazy"><span class="initials" aria-hidden="true"></span><span class="country-pill"></span></div><div class="card-body"><h3></h3><p class="role"></p><p class="company"><span data-icon="building"></span><span></span></p><button type="button" class="card-link"><span data-t="view">View profile</span><span data-icon="arrow"></span></button></div></article></template>
+<template id="card"><article class="card"><button class="card-link" type="button"><span class="portrait"><img src="" alt="" loading="lazy"><span class="initials" aria-hidden="true"></span><span class="country-pill"></span><span class="open-profile" data-icon="arrow"></span></span><span class="card-body"><strong></strong><span class="company"></span></span></button></article></template>
 </body>
 </html>
