@@ -6,7 +6,7 @@ const demo = !endpoint;
 const dialog = $("#dialog");
 const body = $("#dialog-body");
 const svg = {
-  back:'<path d="M20 12H5m6-6-6 6 6 6"/>',minus:'<path d="M5 12h14"/>',target:'<circle cx="12" cy="12" r="7"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/>',
+  minus:'<path d="M5 12h14"/>',target:'<circle cx="12" cy="12" r="7"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/>',
   compass:'<path d="m12 2 6 16-6-4-6 4 6-16Z"/>',pause:'<path d="M9 5v14m6-14v14"/>',
   facebook:'<path d="M14 21v-8h3l.5-4H14V7c0-1 1-2 2-2h2V2h-3a5 5 0 0 0-5 5v2H7v4h3v8"/>',
   linkedin:'<path d="M4 9v11m0-16v1M9 20V9m0 5a5 5 0 0 1 10 0v6"/>',
@@ -33,7 +33,7 @@ function icons(root = document) {
 const words = {
   yearbook:["JAPAN INTERNSHIP YEARBOOK","日本インターンシップ年鑑"],home:["Home","ホーム"],map:["Internship Map","研修先マップ"],
   directory:["Yearbook","年鑑"],adventures:["Adventures","日本での思い出"],farewell:["Japan, Together","日本で、みんなと"],
-  join:["Add profile","プロフィール登録"],add:["Add my profile","プロフィールを登録"],edit:["Edit my profile","プロフィールを編集"],
+  add:["Add my profile","プロフィールを登録"],edit:["Edit my profile","プロフィールを編集"],
   heroTag:["NOVEMBER 4 — DECEMBER 20, 2026","2026年11月4日〜12月20日"],tagline:["Different Nations. One Journey.<br>Lifelong Connections.","国を越えて、ひとつの旅へ。<br>ずっと続くつながりを。"],
   meet:["Explore the yearbook","年鑑を見る"],edition:["THE NOVEMBER–DECEMBER COHORT","11月〜12月期"],chapters:["The yearbook <em>chapters.</em>","年鑑の<em>目次</em>"],
   meetText:["The people, places and memories that shaped a winter in Japan.","日本の冬を彩った人、場所、思い出。"],
@@ -74,9 +74,9 @@ const words = {
   demoForm:["Demo changes stay in this browser. Use fictional details.","デモの変更はこのブラウザーに保存されます。架空の情報を使用してください。"],
   noEntries:["No submissions yet.","登録はまだありません。"],socialHint:["Optional public social links · use https://","公開するSNSリンク（任意、https:// を含む）"],
   saveDraftKey:["Save your editing key before submitting so you can recover your profile if the connection drops.","送信前に編集キーを保管してください。"],
-  qr:["Business-card QR","名刺用QRコード"],qrHint:["Scan to add this public contact card.","スキャンして公開連絡先を追加できます。"],qrError:["The business-card QR couldn’t be generated.","名刺のQRコードを作成できませんでした。"],
+  qr:["Business-card QR","名刺用QRコード"],qrHint:["Scan to add contact","スキャンして連絡先を追加"],qrError:["The business-card QR couldn’t be generated.","名刺のQRコードを作成できませんでした。"],
   japaneseName:["Name in Japanese (kana)","日本語表記（かな）"],companyLogo:["Public company logo image URL","企業ロゴ画像の公開URL"],
-  businessCard:["Business card","名刺"],backProfile:["Back to profile","プロフィールへ"],nextCard:["Next card","次の名刺"],socialMedia:["Social media","SNS"],
+  businessCard:["Business card","名刺"],socialMedia:["Social media","SNS"],
   scanSocial:["Scan to open this social profile.","スキャンしてSNSを開く。"],placements:["Intern placements","参加者の研修先"],
   zoomIn:["Zoom in","拡大"],zoomOut:["Zoom out","縮小"],fitMap:["Fit Japan","日本全体を表示"],okinawa:["Okinawa","沖縄"],
   allCities:["All cities","すべての都市"],pausePhotos:["Pause featured photos","写真の切り替えを停止"],playPhotos:["Play featured photos","写真の切り替えを再生"],
@@ -362,22 +362,18 @@ function motion(node) {
 function showBusinessCard(profile) {
   openDialog(t("businessCard"));
   const wrap = el("div","","business-stage");
-  const scan = el("div","","business-scan");
-  scan.append(el("p",t("qrHint"),"hint"));
-  try { scan.prepend(contactQR(profile,publicSocials(profile))); }
-  catch { scan.prepend(el("p",t("qrError"),"hint")); }
+  const scan = el("figure","","business-scan");
+  try {
+    scan.append(contactQR(profile,publicSocials(profile)),el("figcaption",t("qrHint"),"hint"));
+  } catch {
+    scan.append(el("figcaption",t("qrError"),"hint"));
+  }
   const card = el("article","","business-card");
   const details = el("div","","business-copy");
   details.append(el("span","METI CONNECT 2026","eyebrow section-label"),el("h3",profile.name),japaneseName(profile),
     el("p",profile.role,"hint"),companyLine(profile),countryLine(profile));
-  card.append(portraitBox(profile),details);
-  const actions = el("div","","business-actions");
-  actions.append(profileNav(t("backProfile"),"back",() => openProfile(profile)));
-  const index = profiles.findIndex(item => item.id === profile.id);
-  if (profiles.length > 1 && index >= 0) {
-    actions.append(profileNav(t("nextCard"),"arrow",() => showBusinessCard(profiles[(index+1)%profiles.length])));
-  }
-  wrap.append(scan,card,actions);
+  card.append(portraitBox(profile),details,scan);
+  wrap.append(card);
   motion(card);
   body.append(wrap);
   dialog.scrollTop = 0;

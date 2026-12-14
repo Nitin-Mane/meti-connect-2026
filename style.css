@@ -223,20 +223,19 @@ form .check{display:flex;gap:8px;align-items:start}
 .social-icons{display:flex;gap:6px;flex-wrap:wrap}
 .social-icon{min-height:37px;width:42px;padding:0}
 .social-qr{display:flex;gap:12px;align-items:center;padding:10px;border:1px solid var(--line);border-radius:8px}
-.social-qr img,.business-scan img{display:block;max-width:100%;width:106px;height:106px;border-radius:6px;background:white;object-fit:contain;flex:none}
+.social-qr img{display:block;max-width:100%;width:106px;height:106px;border-radius:6px;background:white;object-fit:contain;flex:none}
 .social-qr .button{min-height:33px;padding:7px 10px;margin-top:4px}
 .profile-nav{justify-content:space-between}
 #dialog-body>.profile-nav{width:100%;margin-top:13px}
-.business-stage{display:grid;gap:12px;perspective:900px}
-.business-scan{display:flex;flex-direction:row-reverse;align-items:center;gap:10px;justify-self:end}
-.business-scan img{width:115px;height:115px}
-.business-card{display:grid;grid-template-columns:minmax(90px,32%) 1fr;gap:14px;border:1px solid #794259;border-radius:12px;overflow:hidden;padding:15px;background:linear-gradient(110deg,#392235de,#24182ade),url(assets/fuji.webp) 68% 45%/cover}
+.business-stage{overflow:hidden;perspective:900px}
+.business-scan{display:grid;align-self:center;justify-items:center;gap:5px;min-width:0;text-align:center}
+.business-scan img{display:block;width:100%;height:auto;aspect-ratio:1;border-radius:6px;background:#fff}
+.business-scan figcaption{font-size:10px;line-height:1.25;color:var(--ink)}
+.business-card{display:grid;grid-template-columns:minmax(0,27%) minmax(0,1fr) clamp(84px,19vw,128px);align-items:center;gap:14px;border:1px solid #794259;border-radius:12px;overflow:hidden;padding:15px;background:linear-gradient(110deg,#392235de,#24182ade),url(assets/fuji.webp) 68% 45%/cover}
 .business-card .portrait{border-radius:6px;align-self:center}
 .business-copy{display:grid;gap:5px;align-content:center;min-width:0}
 .business-copy h3{font:600 clamp(18px,5vw,28px)/1.13 var(--serif);overflow-wrap:anywhere}
 .business-copy .identity-line{color:var(--ink)}
-.business-actions{display:flex;justify-content:space-between;gap:6px}
-.business-actions .button{flex:0 1 49%}
 @keyframes cv-slide{from{opacity:0;transform:translateX(23px)}}
 @keyframes cv-flip{from{opacity:.25;transform:rotateY(-26deg) translateX(12px)}}
 @keyframes cv-lift{from{opacity:0;transform:translateY(14px) scale(.975)}}
@@ -261,5 +260,5 @@ form .check{display:flex;gap:8px;align-items:start}
 .adventure-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
 @media(max-width:1050px){.adventure-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:790px){#map.shell{width:calc(100% - 34px)}.map-layout{grid-template-columns:1fr}.atlas svg#atlas-japan{min-height:max(390px,69vw)}.adventure-grid,.reel{grid-template-columns:repeat(2,minmax(0,1fr))}.story{display:block}.story img{aspect-ratio:4/3}.reel-feature{min-height:190px}}
-@media(max-width:440px){.atlas svg#atlas-japan{min-height:355px}.reel-feature{min-height:147px}.reel-feature .icon{width:13px}.reel-caption .eyebrow{font-size:9px}.story h3{font-size:20px}.story div{padding:12px}.story-media img{min-height:105px}.placement-profile{grid-template-columns:95px 1fr}.business-card{gap:9px;padding:10px}.business-scan img{width:95px;height:95px}}
+@media(max-width:440px){.atlas svg#atlas-japan{min-height:355px}.reel-feature{min-height:147px}.reel-feature .icon{width:13px}.reel-caption .eyebrow{font-size:9px}.story h3{font-size:20px}.story div{padding:12px}.story-media img{min-height:105px}.placement-profile{grid-template-columns:95px 1fr}.business-card{grid-template-columns:minmax(0,23%) minmax(0,1fr) clamp(68px,23vw,96px);gap:8px;padding:9px}.business-copy .eyebrow{font-size:8px;letter-spacing:.1em}.business-copy .company-mark{width:23px;height:23px}.business-copy .country-flag{width:20px;height:15px}}
 @media(prefers-reduced-motion:reduce){.winter-mist{display:none}.hero-art{translate:none}}
