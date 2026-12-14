@@ -65,6 +65,13 @@ function addAdmin_() {
 }
 
 function doGet(e) {
+  if (e.parameter.health === "1") {
+    const props = PropertiesService.getScriptProperties();
+    const origin = props.getProperty("METI_WEBSITE_ORIGIN");
+    const ready = Boolean(origin && props.getProperty("METI_SYNC_READY_ORIGIN") === origin);
+    return ContentService.createTextOutput(JSON.stringify({ready}))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
   const nonce = String(e.parameter.bridge || "");
   if (!/^[a-f0-9-]{36}$/i.test(nonce)) return HtmlService.createHtmlOutput("METI Connect yearbook service");
   const template = HtmlService.createTemplateFromFile("Bridge");

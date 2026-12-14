@@ -42,6 +42,22 @@ const YEARBOOK_FORM_FIELDS = [
   {title:"PDF yearbook publication consent",type:"consent",help:"I agree to inclusion of my portrait and quote in the organizer's PDF yearbook."}
 ];
 
+function initializeMETIProduction_() {
+  const props = PropertiesService.getScriptProperties();
+  if (!props.getProperty("METI_WEBSITE_ORIGIN")) {
+    props.setProperty("METI_WEBSITE_ORIGIN","https://meti-connect-2026.vercel.app");
+  }
+  if (!props.getProperty("ADMIN_EMAIL")) {
+    const email = emailInput_(Session.getEffectiveUser().getEmail());
+    if (!email) fail_("Set ADMIN_EMAIL in Script Properties before initializing.");
+    props.setProperty("ADMIN_EMAIL",email);
+  }
+  setup_();
+  setupMETIForms_();
+  syncMETIFormResponses_();
+  props.setProperty("METI_SYNC_READY_ORIGIN",props.getProperty("METI_WEBSITE_ORIGIN"));
+}
+
 function setupMETIForms_() {
   const lock = LockService.getScriptLock();
   lock.waitLock(15000);

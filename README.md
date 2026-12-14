@@ -29,6 +29,8 @@ The browser-only demo Admin login is `admin@meti.example` with password `MetiDem
 
 ## Forms intake
 
+For the production site at `https://meti-connect-2026.vercel.app`, the script owner can run `initializeMETIProduction_` in the Apps Script editor. It initializes the private spreadsheet, installs the Forms triggers, and imports existing responses for review. It uses the executing owner's email as the initial administrator when `ADMIN_EMAIL` has not been set.
+
 After `setup_`, run `reviewExistingMETIYearbookForm_` to review the question titles on the existing [yearbook Google Form](https://docs.google.com/forms/d/1iMoAGXoR1bfGeoaDqk_8Wol0zLEx6XmsDcLvxHFKhY8/edit) without reading its responses. Run `addMissingMETIYearbookQuestions_` if the yearbook fields need to be added. It does not replace existing questions.
 
 Run `setupMETIForms_` to create and publish the Internship Map and Adventures forms and connect all three forms to the private Google Sheets tab named `Form_Intake`. It logs editor and responder URLs and keeps the existing yearbook form's questions, response destination, and publish settings. The website links to the forms using their responder URLs. If the yearbook form is unpublished, publish it in Google Forms and run `setupMETIForms_` again to add its link. Run `syncMETIFormResponses_` once to include submissions that predate the triggers.
