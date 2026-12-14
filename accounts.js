@@ -27,7 +27,12 @@ const accountWords = {
   viewStory:["View submission","投稿を確認"],adminReview:["Admin review","管理者による審査"],savedChanges:["Changes saved.","変更を保存しました。"],
   filmUrl:["Direct HTTPS video URL","動画ファイルのHTTPS URL"],filmCaption:["Film caption","動画の説明"],
   filmPublish:["Publish Japan, Together","「日本で、みんなと」を公開する"],filmUrlHelp:["Leave the URL blank to use the illustrated film. A hosted MP4 or WebM can replace it.","空欄の場合はイメージ版を使用します。公開MP4またはWebMのURLで差し替えられます。"],
-  filmUnavailable:["Japan, Together is awaiting publication.","「日本で、みんなと」は公開準備中です。"]
+  filmUnavailable:["Japan, Together is awaiting publication.","「日本で、みんなと」は公開準備中です。"],
+  submitMapForm:["Submit internship placement","研修先をフォームで登録"],
+  submitYearbookForm:["Open the yearbook form","年鑑フォームを開く"],submitAdventuresForm:["Share adventure photos","思い出の写真を共有"],
+  formResponses:["Form responses","フォーム回答"],noFormResponses:["No form responses yet.","フォーム回答はまだありません。"],
+  formQueueHint:["Latest 100 submissions. Marking a submission reviewed records your review only.","最新100件の回答です。確認済みの操作は審査記録のみに反映されます。"],
+  reviewed:["Reviewed","確認済み"],markReviewed:["Mark reviewed","確認済みにする"],returnToQueue:["Return to queue","未確認に戻す"]
 };
 
 let userSession = null;
@@ -165,13 +170,62 @@ async function adminDashboard(tab = "users",loaded) {
   body.append(top,accountTabs([
     ["users",t("manageUsers"),() => adminDashboard("users")],
     ["adventures",t("adventures"),() => adminDashboard("adventures")],
+    ["forms",t("formResponses"),() => adminDashboard("forms")],
     ["film",t("farewell"),() => adminDashboard("film")]
   ],tab));
   if (tab === "film") { filmForm(data.film); return; }
+  if (tab === "forms") { await formIntake(); return; }
   if (tab === "adventures") { renderSubmissions(data.adventures,true); return; }
   body.append(button(t("issueUser"),issueAccountForm,"primary"));
   if (!data.accounts.length) body.append(el("p",t("noEntries"),"hint"));
   for (const account of data.accounts) body.append(adminAccountRow(account));
+}
+async function formIntake() {
+  const region = el("div");
+  const status = formStatus();
+  region.append(el("p",t("formQueueHint"),"hint"),status);
+  body.append(region);
+  const formNames = {map:"map",yearbook:"directory",adventures:"adventures"};
+  status.textContent = t("load");
+  try {
+    const records = await call("adminFormIntake",{key:adminKey});
+    status.textContent = "";
+    if (!records.length) region.append(el("p",t("noFormResponses"),"hint"));
+    for (const record of records) {
+      const row = el("details","","admin-row");
+      const reviewed = record.status === "reviewed";
+      const summary = el("summary",[t(formNames[record.kind]),record.email,t(reviewed ? "reviewed" : "pending")].filter(Boolean).join(" · "));
+      const answers = el("dl","","form-answers");
+      for (const answer of record.answers) {
+        const value = el("dd",answer.value);
+        const links = answer.value.split(/\s*\n\s*/).filter(Boolean);
+        if (links.length && links.every(link => /^https:\/\/drive\.google\.com\/(?:file\/d\/|open\?id=)[\w-]+/.test(link) && safeLink(link))) {
+          value.replaceChildren();
+          links.forEach((link,index) => {
+            const anchor = el("a",t("adventurePhoto")+" "+(index+1)+" ↗","button secondary");
+            anchor.href = safeLink(link);
+            anchor.target = "_blank";
+            anchor.rel = "noopener noreferrer";
+            value.append(anchor);
+          });
+        }
+        answers.append(el("dt",answer.title),value);
+      }
+      const control = button(t(reviewed ? "returnToQueue" : "markReviewed"),async () => {
+        control.disabled = true;
+        try {
+          await call("adminFormReview",{key:adminKey,intakeId:record.id,reviewed:!reviewed});
+          await adminDashboard("forms");
+        } catch {
+          control.disabled = false;
+          recordStatus.textContent = t("error");
+        }
+      });
+      const recordStatus = formStatus();
+      row.append(summary,el("p",record.submittedAt,"hint"),answers,control,recordStatus);
+      region.append(row);
+    }
+  } catch { status.textContent = t("error"); }
 }
 function issueAccountForm() {
   openDialog(t("issueUser"));
@@ -459,6 +513,7 @@ function demoRequest(action,request) {
     film:state.film
   };
   if (action === "adminFilmSave") { state.film = request.data; save(); return state.film; }
+  if (action === "adminFormIntake") return [];
   if (action === "adminCreate") {
     const email = request.email.toLowerCase();
     if (!request.label || !email || state.accounts.some(item => item.id !== request.id && item.email === email)) throw Error("Account email unavailable");

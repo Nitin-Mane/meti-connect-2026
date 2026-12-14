@@ -1,4 +1,3 @@
-﻿const WEBSITE_ORIGINS = ["https://nitin-mane.github.io"];
 const LIMIT = 120;
 const CONSENT_VERSION = "2026-12-14-yearbook";
 const FIELDS = {name:90,japaneseName:100,country:2,role:100,company:120,companyLogo:400,quote:100,prefecture:2,city:90,latitude:20,longitude:20,linkedin:300,whatsapp:300,instagram:300,line:300,facebook:300};
@@ -10,6 +9,7 @@ const HEADERS = {
   Admins:["keyHash","label","enabled","email"],
   Accounts:["id","label","keyHash","status","updatedAt","email"],
   Adventures:["id","ownerId","title","city","topic","caption","fileId","status","updatedAt"],
+  Form_Intake:["id","kind","submittedAt","email","answers","status"],
   Settings:["key","value"],
   Consent:["id","publish","poster","version","updatedAt","pdf"],
   Activity_Log:["time","id","action"]
@@ -78,7 +78,8 @@ function doGet(e) {
   if (!/^[a-f0-9-]{36}$/i.test(nonce)) return HtmlService.createHtmlOutput("METI Connect yearbook service");
   const template = HtmlService.createTemplateFromFile("Bridge");
   template.nonce = nonce;
-  template.origins = WEBSITE_ORIGINS;
+  const origin = PropertiesService.getScriptProperties().getProperty("METI_WEBSITE_ORIGIN") || "";
+  template.origins = /^https:\/\/[a-z0-9.-]+(?::\d+)?$/i.test(origin) ? [origin] : [];
   return template.evaluate().setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
 }
 
@@ -88,7 +89,7 @@ function rpc(action,payload) {
     const lock = LockService.getScriptLock();
     const mutates = ["register","update","adminUpdate","adminApprove","adminRemove","adminCreate","adminAccess",
       "adminRotate","adminEmail","userPlacement","userAdventureSave","userAdventureRemove","adminAdventureSave",
-      "adminAdventureReview","adminFilmSave"].includes(action);
+      "adminAdventureReview","adminFilmSave","adminFormReview"].includes(action);
     if (mutates) lock.waitLock(15000);
     try {
       return {ok:true,value:run_(action,request)};
@@ -183,7 +184,7 @@ function trash_(id) {
 function run_(action,request) {
   const accountActions = ["userHome","userPlacement","adventurePhoto","userAdventureSave","userAdventureRemove",
     "userAdventurePhoto","adminDashboard","adminCreate","adminAccess","adminRotate","adminEmail","adminRemove",
-    "adminAdventureSave","adminAdventureReview","adminAdventurePhoto","adminPortrait","adminFilmSave"];
+    "adminAdventureSave","adminAdventureReview","adminAdventurePhoto","adminPortrait","adminFilmSave","adminFormIntake","adminFormReview"];
   const allowed = ["directory","photo","register","getMine","update","adminList","adminUpdate","adminApprove",
     "adminSignIn","userSignIn",...accountActions];
   if (!allowed.includes(action)) fail_("Invalid action.");
@@ -219,7 +220,7 @@ function run_(action,request) {
   if (action === "directory") {
     const film = filmSettings_(db).film;
     const adventures = read_(db,"Adventures").filter(story => story.status === "approved" && accounts.get(story.ownerId)?.status === "active").map(storyView_);
-    return {profiles:interns.filter(visible).map(serialize),adventures,film:film.published ? film : {published:false}};
+    return {profiles:interns.filter(visible).map(serialize),adventures,film:film.published ? film : {published:false},forms:intakeFormLinks_(db.props)};
   }
   if (action === "adminList") return interns.filter(intern => intern.status !== "removed").map(intern => ({...editable(intern),status:intern.status}));
   if (accountActions.includes(action)) return runAccount_(db,action,request,accounts,interns,photos,consents,editable);
@@ -672,6 +673,7 @@ function saveFilm_(db,request,now) {
 }
 
 function runAccount_(db,action,request,accounts,interns,photos,consents,editable) {
+  if (action === "adminFormIntake" || action === "adminFormReview") return reviewIntake_(db,action,request);
   const now = new Date().toISOString();
   const needsAdventures = ["adventurePhoto","userHome","adminDashboard","adminRemove"].includes(action) || action.includes("Adventure");
   const stories = needsAdventures ? read_(db,"Adventures") : [];

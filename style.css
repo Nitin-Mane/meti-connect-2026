@@ -269,3 +269,7 @@ form .check{display:flex;gap:8px;align-items:start}
 .account-box{display:grid;justify-items:start;gap:8px;padding:12px;border:1px solid var(--line);border-radius:8px;margin-top:8px}
 #dialog-body > form + button{margin-top:10px}
 #dialog-body > label:has(.key-value){display:block;margin:10px 0}
+.form-link{margin-bottom:14px}
+.form-answers{display:grid;gap:3px}
+.form-answers dt{font-weight:700}
+.form-answers dd{margin:0 0 8px;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere}

@@ -216,6 +216,7 @@ async function refresh() {
     profiles = result.profiles;
     publishedAdventures = result.adventures || [];
     publishedFilm = result.film;
+    renderFormLinks(result.forms);
     state = "ready";
   } catch { state = "failed"; }
   render();
@@ -244,6 +245,15 @@ function openDialog(title) {
 function safeLink(value) {
   try { const url = new URL(value); return url.protocol === "https:" && !url.username && !url.password ? url.href : ""; }
   catch { return ""; }
+}
+function renderFormLinks(links = {}) {
+  for (const anchor of document.querySelectorAll("[data-form]")) {
+    const url = safeLink(links[anchor.dataset.form] || window.METI_CONFIG.forms?.[anchor.dataset.form]);
+    const allowed = /^https:\/\/docs\.google\.com\/forms\/(?:u\/\d+\/)?d\/(?:e\/)?[\w-]+\/viewform(?:[?#].*)?$|^https:\/\/forms\.gle\/[\w-]+(?:[?#].*)?$/;
+    anchor.hidden = !allowed.test(url);
+    if (anchor.hidden) anchor.removeAttribute("href");
+    else anchor.href = url;
+  }
 }
 function portraitBox(profile) {
   const box = el("div","","portrait");
@@ -924,6 +934,7 @@ $("#language").addEventListener("click",() => {
 window.addEventListener("hashchange",() => navigation(true));
 snow();
 icons();
+renderFormLinks();
 translate();
 navigation();
 void refresh();

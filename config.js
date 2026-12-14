@@ -1,3 +1,4 @@
 ﻿window.METI_CONFIG = {
-  endpoint: ""
+  endpoint: "",
+  forms: {map:"",yearbook:"",adventures:""}
 };

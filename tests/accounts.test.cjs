@@ -10,11 +10,13 @@ function service() {
   const ids = {};
   const drive = new Map();
   const digest = input => crypto.createHash("sha256").update(input).digest("hex");
+  const properties = new Map(Object.entries({SHEET_ID:"sheet",INVITE_HASH:digest("cohort-invite"),FOLDER_ID:"drive"}));
   const context = vm.createContext({
     console,
-    PropertiesService:{getScriptProperties:()=>({getProperty:key=>({
-      SHEET_ID:"sheet",INVITE_HASH:digest("cohort-invite"),FOLDER_ID:"drive"
-    })[key]})},
+    PropertiesService:{getScriptProperties:()=>({
+      getProperty:key=>properties.get(key) || null,setProperty:(key,value)=>properties.set(key,value),
+      deleteProperty:key=>properties.delete(key)
+    })},
     LockService:{getScriptLock:()=>({waitLock(){},releaseLock(){}})},
     Utilities:{
       DigestAlgorithm:{SHA_256:1},Charset:{UTF_8:1},computeDigest:(_,value)=>Array.from(crypto.createHash("sha256").update(value).digest()),
@@ -42,13 +44,15 @@ function service() {
       }
     }}}
   });
-  vm.runInContext(fs.readFileSync(path.resolve(__dirname,"../backend/Code.gs"),"utf8"),context);
+  for (const file of ["Code.gs","FormIntake.gs"]) {
+    vm.runInContext(fs.readFileSync(path.resolve(__dirname,"../backend",file),"utf8"),context);
+  }
   Object.entries(vm.runInContext("HEADERS",context)).forEach(([name,header],index)=>{
     tables[name] = [header]; ids[name] = index;
   });
   tables.Admins.push([digest("admin-secret"),"Test administrator",true,"admin@example.com"]);
   tables.Settings.push(["acceptingRegistrations","yes"]);
-  return {call:(action,request)=>context.rpc(action,request),tables,drive,digest};
+  return {call:(action,request)=>context.rpc(action,request),tables,drive,digest,context,properties};
 }
 const portrait = "data:image/jpeg;base64,"+Buffer.from([255,216,255,217]).toString("base64");
 const admin = {key:"admin-secret"};
@@ -149,4 +153,75 @@ test("only administrators publish or hide the film",()=>{
   const publicFilm = expect(call("directory")).film;
   assert.equal(publicFilm.published,false);
   assert.equal(publicFilm.url,undefined);
+});
+
+test("Forms setup reuses the linked yearbook and deduplicates private intake",()=>{
+  const {call,context,properties,tables} = service();
+  const yearbookId = vm.runInContext("METI_YEARBOOK_FORM_ID",context);
+  const forms = new Map();
+  const triggers = [];
+  const builder = methods => {
+    const chain = {};
+    for (const method of methods) chain[method] = () => chain;
+    return chain;
+  };
+  function buildForm(id) {
+    let published = id === yearbookId;
+    const items = [];
+    const form = {
+      ...builder(["setDescription","setConfirmationMessage"]),getId:()=>id,getItems:()=>items,
+      supportsAdvancedResponderPermissions:()=>true,isPublished:()=>published,
+      setPublished:value=>{published=value;},
+      getPublishedUrl:()=> "https://docs.google.com/forms/d/"+id+"/viewform",
+      getEditUrl:()=> "https://docs.google.com/forms/d/"+id+"/edit"
+    };
+    for (const method of ["addTextItem","addParagraphTextItem","addListItem","addCheckboxItem","addDateItem"]) {
+      form[method] = () => {
+        let title = "";
+        const item = {setTitle(value){title=value;return item;},getTitle:()=>title};
+        for (const setter of ["setValidation","setRequired","setHelpText","setChoiceValues","setIncludesYear"]) {
+          item[setter] = () => item;
+        }
+        items.push(item);
+        return item;
+      };
+    }
+    forms.set(id,form);
+    return form;
+  }
+  const yearbook = buildForm(yearbookId);
+  yearbook.addTextItem().setTitle("Full name");
+  context.console = {log(){},error:console.error};
+  const validation = () => builder(["requireTextIsEmail","requireTextIsUrl","requireNumberBetween","requireTextLengthLessThanOrEqualTo","build"]);
+  context.FormApp = {create:()=>buildForm(crypto.randomUUID()),openById:id=>forms.get(id),createTextValidation:validation,
+    createParagraphTextValidation:validation,ItemType:{FILE_UPLOAD:"file"}};
+  context.ScriptApp = {
+    getProjectTriggers:()=>triggers,
+    newTrigger:handler=>({forForm:form=>({onFormSubmit:()=>({create:()=>triggers.push({
+      getHandlerFunction:()=>handler,getTriggerSourceId:()=>form.getId()
+    })})})})
+  };
+  context.setupMETIForms_();
+  context.setupMETIForms_();
+  assert.equal(forms.size,3);
+  assert.equal(triggers.length,3);
+  assert.equal(yearbook.getItems().length,1);
+  const map = forms.get(properties.get("METI_MAP_FORM_ID"));
+  assert.equal(map.getItems().filter(item=>item.getTitle()==="Host company name").length,1);
+  assert.equal(expect(call("directory")).forms.yearbook,yearbook.getPublishedUrl());
+  const response = {
+    getId:()=> "response-1",getTimestamp:()=>new Date("2026-12-14T00:00:00Z"),
+    getRespondentEmail:()=> "participant@example.com",
+    getItemResponses:()=>[{getItem:()=>({getTitle:()=> "Company",getType:()=> "text"}),getResponse:()=> "=company"}]
+  };
+  context.captureMETIFormSubmission_({source:map,response});
+  context.captureMETIFormSubmission_({source:map,response});
+  assert.equal(tables.Form_Intake.length,2);
+  assert.equal(call("adminFormIntake",{}).ok,false);
+  const row = expect(call("adminFormIntake",admin))[0];
+  assert.equal(row.email,"participant@example.com");
+  assert.equal(row.answers[0].value,"=company");
+  expect(call("adminFormReview",{...admin,intakeId:row.id,reviewed:true}));
+  assert.equal(expect(call("adminFormIntake",admin))[0].status,"reviewed");
+  assert.equal(expect(call("directory")).intake,undefined);
 });

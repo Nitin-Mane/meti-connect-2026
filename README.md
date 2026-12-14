@@ -15,10 +15,10 @@ With the Apps Script endpoint empty, demo profiles and additions saved in the cu
 
 ## Setup on Apps Script, Sheets and Drive
 
-1. Open [Apps Script](https://script.google.com/) with the Google account that will own the yearbook. Create a standalone script, add [Code.gs](backend/Code.gs) and the HTML file [Bridge](backend/Bridge.html). Enable the manifest editor and use [appsscript.json](backend/appsscript.json), which adds the advanced Google Sheets service. Enable the Sheets API in Cloud Console if using a standard Cloud project. [Advanced services](https://developers.google.com/apps-script/guides/services/advanced)
-2. Set `WEBSITE_ORIGINS` in `Code.gs` to the final METI site origin without a path. In Apps Script **Project Settings → Script Properties**, set `ADMIN_EMAIL` to the administrator's email. Run `setup_` from the editor. It creates the `METI_Connect_2026` spreadsheet and private Drive folder and logs the initial administrator email and generated password and the cohort invitation. Run it again after upgrading an existing installation to add the new columns while preserving prior rows.
+1. Open [Apps Script](https://script.google.com/) with the Google account that can edit the existing yearbook form. In the METI script project, add [Code.gs](backend/Code.gs), [FormIntake.gs](backend/FormIntake.gs), and the HTML file [Bridge](backend/Bridge.html). Add these as separate files to preserve any existing form scripts. Enable the manifest editor and use [appsscript.json](backend/appsscript.json), which adds the advanced Google Sheets service. Enable the Sheets API in Cloud Console if using a standard Cloud project. [Advanced services](https://developers.google.com/apps-script/guides/services/advanced)
+2. In Apps Script **Project Settings → Script Properties**, set `METI_WEBSITE_ORIGIN` to the standalone site's HTTPS origin without a path or trailing slash, and set `ADMIN_EMAIL` to the administrator's email. Run `setup_` from the editor. It creates the `METI_Connect_2026` spreadsheet and private Drive folder and logs the initial administrator email and generated password and the cohort invitation. Run it again after upgrading an existing installation to add the new columns while preserving prior rows.
 3. Keep the spreadsheet and Drive folder restricted. Share the invitation code with the cohort and keep the administrator password private. `rotateInvitation_` replaces the invitation. `addAdmin_` issues or replaces the password for the configured `ADMIN_EMAIL`. Change `acceptingRegistrations` in **Settings** to `no` to pause first-time profile submissions.
-4. Deploy the web app as the owner with **Anyone** access. Set the resulting HTTPS URL ending in `/exec` in [config.js](config.js). Update the deployment version after Apps Script changes. [Apps Script web apps](https://developers.google.com/apps-script/guides/web)
+4. Deploy the web app as the owner with **Anyone** access. Set the resulting HTTPS URL ending in `/exec` in Vercel as `METI_APPS_SCRIPT_URL` and redeploy. Update the Apps Script deployment version after backend changes. [Apps Script web apps](https://developers.google.com/apps-script/guides/web)
 5. Test both roles in a private browser session. In **Admin**, create an account for a fictional participant. Sign in with its email and password, enter the cohort invitation code when creating the profile, then submit the profile and an adventure. Approve both from Admin, verify the public pages, and delete the test account.
 
 ## Admin and User accounts
@@ -34,9 +34,23 @@ With the Apps Script endpoint empty, demo profiles and additions saved in the cu
 
 The credentials above work in browser-only demo mode with an empty endpoint in `config.js`. Live accounts use generated passwords checked by Apps Script and stored as hashes. Account emails stay in the private administration data.
 
-## Standalone GitHub Pages address
+## Forms intake
 
-The project is stored in [Nitin-Mane/meti-connect-2026](https://github.com/Nitin-Mane/meti-connect-2026). Pages under the personal account inherited its existing custom domain, so Pages was disabled for the METI repository. An independent GitHub Pages URL can use a GitHub organization without a custom domain or a dedicated custom domain on the METI repository. No changes are needed to the personal website repository. [GitHub Pages domain inheritance](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/about-custom-domains-and-github-pages#using-a-custom-domain-across-multiple-repositories)
+After `setup_`, run `reviewExistingMETIYearbookForm_` to review the question titles on the existing [yearbook Google Form](https://docs.google.com/forms/d/1iMoAGXoR1bfGeoaDqk_8Wol0zLEx6XmsDcLvxHFKhY8/edit) without reading its responses. Run `addMissingMETIYearbookQuestions_` if the yearbook fields need to be added. It does not replace existing questions.
+
+Run `setupMETIForms_` to create and publish the Internship Map and Adventures forms and connect all three forms to METI's private `Form_Intake` sheet. It logs editor and responder URLs and keeps the existing yearbook form's questions, response destination, and publish settings. The website links to the forms using their responder URLs. If the yearbook form is unpublished, publish it in Google Forms and run `setupMETIForms_` again to add its link.
+
+- **Internship Map** collects the intern's name and private contact email, company, role, company website, prefecture and city, and optional public office address, map pin, coordinates and logo. It asks for consent to publish the placement.
+- **Yearbook** uses the provided Google Form. The optional fields installer adds the Japanese name, country, portrait link, 100-character quote, social links and separate website and PDF consent where corresponding fields are missing.
+- **Adventures** collects names, private contact email, city, location, date, category, caption, credit, photo links and permission to publish. Submitters share their photo links privately with the organizer. Google Forms' API cannot create a native File upload question. The form editor can add one manually, and the script captures file links from upload answers as well. [Google Forms file upload support](https://developers.google.com/workspace/forms/api/reference/rest/v1/forms#FileUploadQuestion)
+
+New submissions appear in **Admin → Form responses** and in the private spreadsheet. Use the email to compare submissions to the relevant intern record. Marking an entry reviewed records the review. Public profiles, placements and adventures continue to use the website's moderation workflow.
+
+## Standalone Vercel address
+
+Import [Nitin-Mane/meti-connect-2026](https://github.com/Nitin-Mane/meti-connect-2026) from the **Add New → Project** flow in [your Vercel project space](https://vercel.com/nitin-manes-projects). Use the repository root and production branch `main`. The checked-in `vercel.json` builds the public files into `dist`. Vercel assigns a standalone `vercel.app` address that does not use the personal website's domain. [Vercel GitHub deployments](https://vercel.com/docs/git/vercel-for-github)
+
+After Vercel assigns the address, use its HTTPS origin in the Apps Script property `METI_WEBSITE_ORIGIN`, update the Apps Script deployment, and add the `/exec` URL as `METI_APPS_SCRIPT_URL` in Vercel. Verify the forms and admin queue from the registered HTTPS site address. The build output contains the public website files and media. It excludes Apps Script source, tests and the organizer PDF.
 
 ## Organizer PDF and film
 
