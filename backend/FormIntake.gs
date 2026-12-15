@@ -601,7 +601,7 @@ function normalizeFormRow_(row) {
     const date = answer("Date of visit","Visit date");
     const folderLink = answer(ADVENTURE_FOLDER_TITLE);
     const organizerByline = email === "mnitin59@gmail.com" &&
-      PropertiesService.getScriptProperties().getProperty("METI_ADVENTURE_ORGANIZER_BYLINE") === row.id;
+      (PropertiesService.getScriptProperties().getProperty("METI_ADVENTURE_ORGANIZER_BYLINE") || "").split(",").includes(row.id);
     const byline = answer(ADVENTURE_BYLINE_TITLE) || (organizerByline ? answer("Full name") : "");
     folder = adventureFolder_(folderLink);
     files = folder ? savedAdventurePhotos_(row.adventurePhotos) :
