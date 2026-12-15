@@ -108,7 +108,7 @@ test("the spreadsheet controls public profiles, pins, stories and photos",()=>{
     "LinkedIn link":"@test-intern","Facebook link":"12345678"
   },"pending");
   const map = add("map",{
-    "Host company name":"Test Company","Internship position or department":"Design","Host prefecture":"Tokyo",
+    "Full name":"Map Intern","Host company name":"Test Company","Internship position or department":"Design","Host prefecture":"Tokyo",
     "Host city or ward":"Chiyoda","Official company website":"https://example.com","Internship Map publication consent":"I agree"
   },"approved");
   const adventure = add("adventures",{
@@ -116,6 +116,10 @@ test("the spreadsheet controls public profiles, pins, stories and photos",()=>{
     "Google Drive photo links":"https://drive.google.com/open?id="+adventurePhoto
   },"pending");
   assert.equal(expect(call("directory")).profiles.length,0);
+  const placement = expect(call("directory")).placements[0];
+  assert.equal(placement.name,"Map Intern");
+  assert.equal(placement.hasPhoto,false);
+  assert.equal(placement.email,undefined);
   assert.equal(call("formPhoto",{id:yearbook}).ok,false);
   assert.equal(call("adminFormReview",{...admin,intakeId:adventure,status:"approved"}).ok,false);
   expect(call("adminFormReview",{...admin,intakeId:yearbook,status:"approved"}));
@@ -136,15 +140,19 @@ test("the spreadsheet controls public profiles, pins, stories and photos",()=>{
   assert.equal(profile.linkedin,"https://www.linkedin.com/in/test-intern");
   assert.equal(profile.facebook,"https://www.facebook.com/profile.php?id=12345678");
   assert.equal(expect(call("formPhoto",{id:yearbook})).startsWith("data:image/jpeg;base64,"),true);
+  assert.equal(expect(call("directory")).placements[0].hasPhoto,true);
+  assert.equal(expect(call("formPhoto",{id:map})).startsWith("data:image/jpeg;base64,"),true);
   const yearbookRow = tables.Form_Intake.find(row => row[0] === yearbook);
   const primaryContactAnswers = JSON.parse(yearbookRow[4]).filter(answer => !answer.title.startsWith("Public business-card"));
   yearbookRow[4] = JSON.stringify(primaryContactAnswers);
   const fallbackCard = expect(call("directory")).profiles[0];
-  assert.equal(fallbackCard.publicEmail,email);
-  assert.equal(fallbackCard.publicPhone,"+14155552671");
+  assert.equal(fallbackCard.publicEmail,"");
+  assert.equal(fallbackCard.publicPhone,"");
   const sheetAnswers = primaryContactAnswers.filter(answer => !["Full name","Title for your yearbook card"].includes(answer.title));
+  sheetAnswers.find(answer => answer.title === "Website yearbook publication consent").value =
+    "I agree, Publish my submitted email and WhatsApp number too";
   sheetAnswers.push({title:"Prefix",value:"Ms."},{title:"First Name",value:"Ada"},{title:"Last Name",value:"Lovelace"},
-    {title:"Email ID",value:"Ada@Example.com"},{title:"Phone number",value:"7395997034"});
+    {title:"Email ID",value:"Ada@Example.com"},{title:"Phone number",value:"+91 73959 97034"});
   yearbookRow[4] = JSON.stringify(sheetAnswers);
   const card = expect(call("directory")).profiles[0];
   assert.equal(card.honorific,"Ms.");
@@ -158,11 +166,14 @@ test("the spreadsheet controls public profiles, pins, stories and photos",()=>{
   assert.equal(expect(call("directory")).profiles[0].prefecture,"");
   const adventureRow = tables.Form_Intake.find(row => row[0] === adventure);
   const answers = JSON.parse(adventureRow[4]);
-  answers.push({title:"Adventure publication consent",value:"I agree"});
+  answers.push({title:"Adventure publication consent",value:"I agree"},
+    {title:"Date of visit",value:"2026-12-12"},{title:"Prefecture",value:"Kyoto"});
   adventureRow[4] = JSON.stringify(answers);
   adventureRow[5] = "approved";
   const story = expect(call("directory")).adventures[0];
   assert.equal(story.title,"A visit");
+  assert.equal(story.visitDate,"2026-12-12");
+  assert.equal(story.prefecture,"Kyoto");
   assert.equal(story.email,undefined);
   assert.equal(call("formPhoto",{id:adventure,index:1}).ok,false);
   assert.equal(expect(call("formPhoto",{id:adventure,index:0})).startsWith("data:image/jpeg;base64,"),true);

@@ -158,6 +158,7 @@ function run_(action,request) {
   const film = filmSettings_(db).film;
   return {
     profiles:content.profiles,
+    placements:content.placements,
     adventures:content.adventures,
     film:film.published ? film : {published:false},
     forms:intakeFormLinks_(db.props)

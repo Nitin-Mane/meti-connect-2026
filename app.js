@@ -99,6 +99,7 @@ const social = {instagram:"Instagram",linkedin:"LinkedIn",whatsapp:"WhatsApp",li
 let profiles = [];
 let state = demo ? "ready" : "loading";
 let publishedAdventures = [];
+let publishedPlacements;
 let publishedFilm = {published:demo,url:"",caption:""};
 let adminKey = "";
 let bridge;
@@ -244,6 +245,7 @@ async function refresh() {
     directorySignature = signature;
     profiles = result.profiles;
     publishedAdventures = result.adventures || [];
+    publishedPlacements = result.placements;
     publishedFilm = result.film;
     renderFormLinks(result.forms);
     state = "ready";
@@ -624,7 +626,7 @@ function renderMap() {
   $("#region").replaceChildren(...regionOptions);
   $("#region").value = selectedRegion;
   $("#pref-filter").replaceChildren(...prefectureOptions(visible,t("prefectures"),selectedPref));
-  const shown = profiles.filter(profile => {
+  const shown = (publishedPlacements || profiles).filter(profile => {
     const pref = prefectureById.get(profile.prefecture);
     return pref && (!selectedRegion || pref.region === selectedRegion) && (!selectedPref || pref.id === selectedPref);
   });
@@ -754,7 +756,8 @@ function openStory(story) {
   const photos = el("div","","journal-photos");
   for (let i=0;i<(story.photoCount || 1);i++) photos.append(storyImage(story,i));
   article.append(photos,el("span",story.place[column]+" / "+story.topic[column],"eyebrow section-label"),el("p",story.text[column]));
-  if (story.location || story.credit) article.append(el("p",[story.location,story.credit].filter(Boolean).join(" / "),"hint"));
+  const metadata = [story.location,story.prefecture,story.visitDate,story.credit].filter(Boolean);
+  if (metadata.length) article.append(el("p",metadata.join(" / "),"hint"));
   body.append(article);
 }
 function updateJournalButton() {
