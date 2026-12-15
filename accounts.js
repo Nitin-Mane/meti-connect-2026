@@ -1,4 +1,4 @@
-﻿"use strict";
+"use strict";
 
 const accountWords = {
   adminAccount:["Admin account","管理者アカウント"],
@@ -180,7 +180,7 @@ function renderFilm() {
 function demoRequest(action,request) {
   const film = JSON.parse(localStorage.getItem("meti-demo-film") || "null") ||
     JSON.parse(localStorage.getItem("meti-account-demo-v2") || "null")?.film || {published:true,url:"",caption:""};
-  if (action === "directory") return {profiles:samples,adventures:[],film:film.published ? film : {published:false}};
+  if (action === "directory") return {profiles:[],adventures:[],film:film.published ? film : {published:false}};
   if (request.key !== DEMO_ADMIN.password) throw Error("Invalid admin password");
   if (action === "adminSignIn" && request.email === DEMO_ADMIN.email) return {};
   if (action === "adminFormIntake") return {rows:[],sheetUrl:""};

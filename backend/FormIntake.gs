@@ -48,6 +48,16 @@ function initializeMETIProduction() {
   initializeMETIProduction_();
 }
 
+function connectMETIParticipantForms() {
+  initializeMETIProduction();
+  const yearbook = FormApp.openById(METI_YEARBOOK_FORM_ID);
+  const consent = YEARBOOK_FORM_FIELDS.find(field => field.title === "Website yearbook publication consent");
+  if (!yearbook.getItems().some(item => ["websiteyearbookpublicationconsent","yearbookpublicationconsent"].includes(fieldKey_(item.getTitle())))) {
+    addMETIFormItem_(yearbook,{...consent,required:false});
+  }
+  setupMETIForms_();
+}
+
 function initializeMETIProduction_() {
   const props = PropertiesService.getScriptProperties();
   const yearbook = FormApp.openById(METI_YEARBOOK_FORM_ID);
@@ -121,8 +131,8 @@ function setupMETIForms_() {
     const forms = {map,yearbook,adventures};
     const triggers = ScriptApp.getProjectTriggers().filter(trigger => trigger.getHandlerFunction() === "captureMETIFormSubmission_");
     for (const [kind,form] of Object.entries(forms)) {
-    if (!(kind === "yearbook" && db.props.getProperty("METI_YEARBOOK_RESPONSE_TAB")) &&
-        !triggers.some(trigger => trigger.getTriggerSourceId() === form.getId())) {
+      if (!(kind === "yearbook" && db.props.getProperty("METI_YEARBOOK_RESPONSE_TAB")) &&
+          !triggers.some(trigger => trigger.getTriggerSourceId() === form.getId())) {
         ScriptApp.newTrigger("captureMETIFormSubmission_").forForm(form).onFormSubmit().create();
       }
       const installed = "METI_"+kind.toUpperCase()+"_FORM_INITIALIZED";

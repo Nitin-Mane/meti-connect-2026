@@ -1,4 +1,4 @@
-﻿"use strict";
+"use strict";
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const endpoint = window.METI_CONFIG.endpoint;
@@ -55,7 +55,7 @@ const words = {
   filmNote:["Illustrated edition · Merry Christmas and Happy New Year.","イラスト版 · メリークリスマス、そして良いお年を。"],
   credit:["A participant-run yearbook for the November–December cohort.","11月〜12月期の参加者が運営する年鑑です。"],
   official:["Official program ↗","公式プログラム ↗"],admin:["Admin","管理画面"],view:["View profile","プロフィールを見る"],
-  sample:["Fictional sample profiles","架空のプロフィール"],none:["No profiles match your filters.","条件に一致するプロフィールはありません。"],empty:["No approved profiles yet.","掲載済みのプロフィールはまだありません。"],
+  none:["No profiles match your filters.","条件に一致するプロフィールはありません。"],empty:["No approved profiles yet.","掲載済みのプロフィールはまだありません。"],
   load:["Loading profiles…","読み込み中…"],failed:["The yearbook couldn’t connect. Refresh to retry.","接続できませんでした。ページを更新してください。"],registrations:["registrations","件の登録"],
   name:["Full name","氏名"],country:["Country or region","国・地域"],role:["Internship role","担当分野"],company:["Host company","受入企業"],
   quote:["Personal quote","ひとことメッセージ"],portrait:["Passport-style portrait on white","白背景の証明写真風ポートレート"],
@@ -85,14 +85,13 @@ const words = {
 Object.assign(words,accountWords);
 let lang = localStorage.getItem("meti-lang") === "ja" ? "ja" : "en";
 const t = key => words[key]?.[lang === "ja" ? 1 : 0] || key;
-const samples = window.METI_CONTENT.sampleProfiles;
 const flags = code => code ? String.fromCodePoint(...[...code].map(letter => 127397 + letter.charCodeAt(0))) : "";
 const region = code => new Intl.DisplayNames([lang],{type:"region"}).of(code);
 const initials = name => name.trim().split(/\s+/).slice(0,2).map(part => [...part][0]).join("").toUpperCase();
 const regions = "AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW".split(" ");
 const social = {facebook:"Facebook",linkedin:"LinkedIn", whatsapp:"WhatsApp", instagram:"Instagram", line:"LINE"};
 
-let profiles = demo ? samples : [];
+let profiles = [];
 let state = demo ? "ready" : "loading";
 let publishedAdventures = [];
 let publishedFilm = {published:demo,url:"",caption:""};
@@ -122,7 +121,7 @@ function connect() {
     }
     url.searchParams.set("bridge", nonce);
     const googleHost = /^https:\/\/(?:[a-z0-9-]+-script\.googleusercontent\.com|script\.googleusercontent\.com|script\.google\.com)$/;
-    const timer = setTimeout(() => { window.removeEventListener("message", ready); frame.remove(); reject(new Error("Connection timeout")); },15000);
+    const timer = setTimeout(() => { window.removeEventListener("message", ready); frame.remove(); reject(new Error("Connection timeout")); },30000);
     function ready(event) {
       if (event.data?.type !== "meti-ready" || event.data.nonce !== nonce || !googleHost.test(event.origin) || !event.source) return;
       clearTimeout(timer);
@@ -208,7 +207,6 @@ function render() {
         .some(value => value?.toLocaleLowerCase().includes(query));
   });
   $("#result").textContent = state === "ready" ? (lang === "ja" ? matches.length+"件のプロフィール" : matches.length+" "+(matches.length === 1 ? "profile" : "profiles")) : t(state === "loading" ? "load" : "failed");
-  $("#mode").textContent = demo ? t("sample") : "";
   $("#cards").replaceChildren();
   for (const profile of matches) {
     const card = $("#card").content.cloneNode(true);
@@ -275,7 +273,7 @@ function safeLink(value) {
 }
 function renderFormLinks(links = {}) {
   for (const anchor of document.querySelectorAll("[data-form]")) {
-    const url = safeLink(links[anchor.dataset.form] || window.METI_CONFIG.forms?.[anchor.dataset.form]);
+    const url = safeLink(links[anchor.dataset.form] ?? window.METI_CONFIG.forms?.[anchor.dataset.form]);
     const allowed = /^https:\/\/docs\.google\.com\/forms\/(?:u\/\d+\/)?d\/(?:e\/)?[\w-]+\/viewform(?:[?#].*)?$|^https:\/\/forms\.gle\/[\w-]+(?:[?#].*)?$/;
     anchor.hidden = !allowed.test(url);
     if (anchor.hidden) anchor.removeAttribute("href");
@@ -503,7 +501,6 @@ function selectPref(id, focus = false) {
 const mapHome = {x:-102,y:11,w:870,h:690};
 let mapView = {...mapHome};
 const japanMap = $("#atlas-japan");
-const demoMapIds = new Set(window.METI_CONTENT.sampleProfiles.map(person => person.id));
 const labels = [
   ["Hokkaido",680,92],["Tohoku",667,235],["Kanto",585,371],["Chubu",374,261],
   ["Kansai",394,445],["Chugoku",236,286],["Shikoku",268,488],["Kyushu & Okinawa",55,530]
@@ -565,7 +562,7 @@ function renderMap() {
   $("#pref-filter").replaceChildren(...prefectureOptions(visible,t("prefectures"),selectedPref));
   const shown = profiles.filter(profile => {
     const pref = prefectureById.get(profile.prefecture);
-    return !demoMapIds.has(profile.id) && pref && (!selectedRegion || pref.region === selectedRegion) && (!selectedPref || pref.id === selectedPref);
+    return pref && (!selectedRegion || pref.region === selectedRegion) && (!selectedPref || pref.id === selectedPref);
   });
   const rail = $("#region-rail");
   rail.replaceChildren();

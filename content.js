@@ -1,10 +1,4 @@
-﻿window.METI_CONTENT = {
-  "sampleProfiles":[
-    {"id":"sample-1","name":"Aarav Sharma","japaneseName":"アーラヴ・シャルマ","country":"IN","role":"Robotics Intern","company":"Hoshino Motion","prefecture":"23","city":"Nagoya","photo":"assets/portrait-1.webp","quote":"Curiosity is the best thing you can pack.","linkedin":"https://www.linkedin.com/"},
-    {"id":"sample-2","name":"Linh Nguyen","japaneseName":"リン・グエン","country":"VN","role":"Product Design Intern","company":"Aoi Design Works","prefecture":"26","city":"Kyoto","photo":"assets/portrait-2.webp","quote":"Good ideas travel further when they are shared.","instagram":"https://www.instagram.com/"},
-    {"id":"sample-3","name":"Rizky Pratama","japaneseName":"リズキー・プラタマ","country":"ID","role":"Software Engineering Intern","company":"Mirai Systems","prefecture":"13","city":"Tokyo","photo":"assets/portrait-3.webp","quote":"New places teach us to ask better questions."},
-    {"id":"sample-4","name":"Pimchanok Srisai","japaneseName":"ピムチャノック・スリサイ","country":"TH","role":"Business Development Intern","company":"Sora Trading","prefecture":"40","city":"Fukuoka","photo":"assets/portrait-4.webp","quote":"The best souvenirs are the people we meet."}
-  ],
+window.METI_CONTENT = {
   "illustrated":true,
   "stories":[
     {"city":"Sapporo","image":"assets/journal-group.webp","place":["SAPPORO","札幌"],"topic":["Group outings","仲間との外出"],"title":["A snowy walk with friends","仲間と歩く雪の街"],"text":["Winter coats, bright streets and one more photo before heading inside.","コートを着込んで明るい街へ。暖かい場所に入る前に、もう一枚。"]},

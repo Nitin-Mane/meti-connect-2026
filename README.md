@@ -1,4 +1,4 @@
-﻿# METI Connect 2026
+# METI Connect 2026
 
 Participant-run yearbook for the November–December 2026 cohort. The program schedule lists November 4 as arrival and December 20 as departure for the second in-person term. [Official METI Japan Internship Program](https://internshipprogram.go.jp/english/)
 
@@ -11,7 +11,7 @@ From this directory run `python -m http.server 8000` and open [http://localhost:
 - Adventures is a city-filtered photo journal with a rotating featured photo strip that visitors can pause. Edit `content.js` with approved stories and their locally stored images. Set `illustrated` to `false` when replacing the illustrated entries with real cohort stories.
 - **Japan, Together** is a captioned 31-second illustrated film with an original instrumental score and Christmas and New Year greetings. Replace the MP4, captions, poster and film caption with the approved cohort film when it is available.
 
-With the Apps Script endpoint empty, sample yearbook profiles and adventure scenes illustrate the layout. The live deployment reads approved Google Form submissions from Google Sheets. The site provides no visitor download button. The PDF is an organizer artifact and is kept outside the deployed website.
+With the Apps Script endpoint empty, the yearbook stays empty, and illustrated adventure scenes preview the layout. The live deployment reads approved Google Form submissions from Google Sheets. The site provides no visitor download button. The PDF is an organizer artifact and is kept outside the deployed website.
 
 ## Setup on Apps Script, Sheets and Drive
 
