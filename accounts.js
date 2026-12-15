@@ -1,6 +1,10 @@
 "use strict";
 
 const accountWords = {
+  adminUsername:["Username (email address)","ユーザー名（メールアドレス）"],
+  intakeTitle:["Form Intake","フォーム受付状況"],intakeTotal:["Total","合計"],intakeAll:["All","すべて"],
+  intakeStatus:["Review status","審査状況"],intakeForm:["Form","フォーム"],
+  intakeFiltered:["No responses match these filters.","条件に一致する回答はありません。"],
   adminAccount:["Admin account","管理者アカウント"],
   email:["Email address","メールアドレス"],password:["Password","パスワード"],
   signIn:["Sign in","サインイン"], signOut:["Sign out","サインアウト"],
@@ -38,7 +42,7 @@ function openAdmin() {
   if (adminKey) { void adminDashboard(); return; }
   openDialog(t("adminAccount"));
   const form = el("form");
-  const emailField = field("email",t("email"),{required:true,type:"email",maxLength:254});
+  const emailField = field("email",t("adminUsername"),{required:true,type:"email",maxLength:254});
   const passwordField = field("password",t("password"),{required:true,type:"password",maxLength:100});
   Object.assign($("input",emailField),{autocomplete:"username",autocapitalize:"none",spellcheck:false});
   $("input",passwordField).autocomplete = "current-password";
@@ -61,7 +65,7 @@ async function adminDashboard(tab = "forms") {
   const top = el("div","","account-top");
   top.append(el("strong",t("adminReview")),button(t("signOut"),() => { adminKey = ""; openAdmin(); }));
   const tabs = el("div","","account-tabs");
-  [["forms","formResponses"],["film","farewell"]].forEach(([id,label]) => {
+  [["forms","intakeTitle"],["film","farewell"]].forEach(([id,label]) => {
     const control = button(t(label),() => adminDashboard(id));
     control.setAttribute("aria-pressed",String(id === tab));
     tabs.append(control);
@@ -81,7 +85,28 @@ async function adminDashboard(tab = "forms") {
     status.textContent = t("accountError");
   }
 }
-function formIntake({rows:records,sheetUrl},region) {
+function formIntake({rows:records,sheetUrl,counts},region) {
+  const formNames = {yearbook:"directory",map:"map",adventures:"adventures"};
+  const states = ["pending","reviewed","approved"];
+  const table = el("table","","intake-summary");
+  const headings = table.createTHead().insertRow();
+  for (const label of ["intakeForm","intakeTotal",...states]) {
+    const heading = el("th",t(label));
+    heading.scope = "col";
+    headings.append(heading);
+  }
+  const summary = table.createTBody();
+  for (const [kind,label] of Object.entries(formNames)) {
+    const row = summary.insertRow();
+    const heading = el("th",t(label));
+    heading.scope = "row";
+    row.append(heading);
+    const group = counts?.[kind];
+    for (const key of ["total",...states]) {
+      row.insertCell().textContent = String(group?.[key] ?? 0);
+    }
+  }
+  region.append(table);
   region.append(el("p",t("formQueueHint"),"hint"));
   if (safeLink(sheetUrl)) {
     const link = el("a",t("openResponsesSheet")+" ↗","button secondary");
@@ -89,7 +114,36 @@ function formIntake({rows:records,sheetUrl},region) {
     region.append(link);
   }
   if (!records.length) region.append(el("p",t("noFormResponses"),"hint"));
-  const formNames = {map:"map",yearbook:"directory",adventures:"adventures"};
+  if (!records.length) return;
+  const filters = el("div","","intake-filters");
+  function filter(label,options) {
+    const field = el("label",t(label));
+    const select = el("select");
+    for (const [value,key] of [["","intakeAll"],...options]) {
+      const option = el("option",t(key));
+      option.value = value;
+      select.append(option);
+    }
+    field.append(select);
+    filters.append(field);
+    return select;
+  }
+  const formFilter = filter("intakeForm",Object.entries(formNames));
+  const statusFilter = filter("intakeStatus",states.map(state => [state,state]));
+  const result = formStatus();
+  const entries = [];
+  function updateFilters() {
+    let shown = 0;
+    for (const {row,record} of entries) {
+      row.hidden = Boolean((formFilter.value && record.kind !== formFilter.value) ||
+        (statusFilter.value && record.status !== statusFilter.value));
+      if (!row.hidden) shown++;
+    }
+    result.textContent = shown ? shown+" / "+records.length+" "+t("formResponses").toLocaleLowerCase() : t("intakeFiltered");
+  }
+  formFilter.addEventListener("change",updateFilters);
+  statusFilter.addEventListener("change",updateFilters);
+  region.append(filters,result);
   for (const record of records) {
     const row = el("details","","admin-row");
     const status = formStatus();
@@ -140,7 +194,9 @@ function formIntake({rows:records,sheetUrl},region) {
     }
     row.append(controls,status);
     region.append(row);
+    entries.push({row,record});
   }
+  updateFilters();
 }
 function filmForm(film,region) {
   const form = el("form");

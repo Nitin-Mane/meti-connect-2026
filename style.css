@@ -83,8 +83,8 @@ h2 em{font-weight:500;color:var(--accent)}
 select option{background:var(--paper);color:var(--ink)}
 .result-line{display:flex;justify-content:space-between;gap:12px;margin:15px 0;color:var(--muted);font-size:12px}
 .cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
-.card{min-width:0}
-.card-link{display:block;text-align:left;width:100%;padding:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--paper);color:var(--ink)}
+.card{min-width:0;display:grid;grid-row:span 2;grid-template-rows:subgrid;row-gap:8px}
+.card-link{display:flex;flex-direction:column;text-align:left;width:100%;padding:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--paper);color:var(--ink)}
 .card-link:hover{border-color:#a94660}
 .portrait{position:relative;isolation:isolate;overflow:hidden;background:#fff;display:grid;place-items:center;width:100%;aspect-ratio:4/4.5}
 .portrait img{width:100%;height:100%;object-fit:cover;object-position:center 35%;position:absolute;inset:0;z-index:1;transition:transform .42s}
@@ -93,7 +93,7 @@ select option{background:var(--paper);color:var(--ink)}
 .country-pill,.open-profile{position:absolute;z-index:2;background:#170f1ce3;border:1px solid #ffffff33;color:#fff6f4}
 .country-pill{top:11px;left:11px;border-radius:20px;padding:3px 8px;font-size:11px}
 .open-profile{bottom:11px;right:11px;display:grid;place-items:center;border-radius:50%;width:34px;height:34px}
-.card-body{display:block;padding:12px 14px 14px}
+.card-body{display:flex;flex:1;flex-direction:column;width:100%;min-height:182px;padding:12px 14px 14px}
 .card-body strong{display:block;font:600 22px/1.14 var(--serif);overflow-wrap:anywhere}
 .company{display:block;font-size:12px;color:var(--muted);margin-top:5px;overflow-wrap:anywhere}
 .empty{grid-column:1/-1;text-align:center;padding:35px;border:1px dashed var(--line);border-radius:10px;color:var(--muted)}
@@ -212,13 +212,15 @@ form .check{display:flex;gap:8px;align-items:start}
 .card-japanese{margin-top:5px}
 .card-position{display:block;font-size:12px;margin:7px 0;color:var(--ink)}
 .card-company,.card-country{display:block;border-top:1px solid var(--line);padding-top:7px;margin-top:7px}
+.card-company{margin-bottom:7px}
+.card-country{margin-top:auto}
 .card-country .identity-line{min-height:23px}
 .profile-meta{display:grid;gap:6px;align-content:start}
 .personal-quote{position:relative;isolation:isolate;overflow:hidden;display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;margin:12px 0 0;padding:13px 17px;border:1px solid #855066;border-radius:10px;background:linear-gradient(115deg,#3a2338,#23172a 75%);color:#fae5e3}
 .personal-quote::after{content:"";position:absolute;z-index:-1;right:-1.25rem;bottom:-2.25rem;width:8.5rem;height:8.5rem;background:url(assets/sakura.svg) center/contain no-repeat;opacity:.15;transform:rotate(-16deg);pointer-events:none}
 .quote-mark{font:600 2.75rem/.85 var(--serif);color:#f3a2b7}
 .personal-quote p{margin:0;align-self:center;font:italic 500 clamp(1.08rem,2.4vw,1.4rem)/1.45 var(--serif);overflow-wrap:anywhere}
-.card .personal-quote{margin-top:8px;padding:9px 11px;gap:6px}
+.card .personal-quote{margin:0;padding:9px 11px;gap:6px}
 .card .personal-quote p{font-size:1rem}
 .card .quote-mark{font-size:2rem}
 .personal-quote .quote-close{margin-inline-start:.14em;font-size:1.45em;line-height:0;vertical-align:-.18em}
@@ -300,5 +302,11 @@ form .check{display:flex;gap:8px;align-items:start}
 .form-answers{display:grid;gap:3px}
 .form-answers dt{font-weight:700}
 .form-answers dd{margin:0 0 8px;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere}
+.intake-summary{width:100%;border-collapse:collapse;font-size:.82rem}
+.intake-summary th,.intake-summary td{padding:8px 4px;border-bottom:1px solid var(--line);text-align:center}
+.intake-summary th:first-child{text-align:start}
+.intake-summary td{font-variant-numeric:tabular-nums}
+.intake-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
+.intake-filters label{display:grid;gap:4px}
 .filters{grid-template-columns:1fr minmax(150px,24%)}
 @media(max-width:470px){.filters{grid-template-columns:1fr}}

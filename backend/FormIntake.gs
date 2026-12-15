@@ -420,13 +420,25 @@ function intakeFormLinks_(props) {
 
 function reviewIntake_(db,action,request) {
   const rows = read_(db,"Form_Intake");
-  if (action === "adminFormIntake") return {
-    sheetUrl:"https://docs.google.com/spreadsheets/d/"+db.id+"/edit#gid="+db.sheet.getSheetByName("Form_Intake").getSheetId(),
-    rows:rows.slice(-100).reverse().map(row => ({
-      id:row.id,kind:row.kind,submittedAt:String(row.submittedAt),email:row.email,
-      answers:responseAnswers_(row),status:row.status,notes:normalizeFormRow_(row).notes
-    }))
-  };
+  if (action === "adminFormIntake") {
+    const counts = Object.fromEntries(["yearbook","map","adventures"].map(kind =>
+      [kind,{total:0,pending:0,reviewed:0,approved:0}]));
+    for (const row of rows) {
+      if (!Object.hasOwn(counts,row.kind)) continue;
+      const group = counts[row.kind];
+      group.total++;
+      if (["pending","reviewed","approved"].includes(row.status)) group[row.status]++;
+    }
+    const visible = rows.filter(row => Object.hasOwn(counts,row.kind));
+    return {
+      counts,
+      sheetUrl:"https://docs.google.com/spreadsheets/d/"+db.id+"/edit#gid="+db.sheet.getSheetByName("Form_Intake").getSheetId(),
+      rows:visible.slice(-100).reverse().map(row => ({
+        id:row.id,kind:row.kind,submittedAt:String(row.submittedAt),email:row.email,
+        answers:responseAnswers_(row),status:row.status,notes:normalizeFormRow_(row).notes
+      }))
+    };
+  }
   const row = rows.find(item => item.id === request.intakeId);
   if (!row) fail_("Form response unavailable.");
   const status = request.status;
