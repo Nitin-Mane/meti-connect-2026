@@ -204,9 +204,14 @@ test("Forms setup reuses the linked yearbook and deduplicates private intake",()
   };
   function buildForm(id) {
     let published = id === yearbookId;
+    let destination = id === yearbookId ? "sheet" : null;
     const items = [];
     const form = {
-      ...builder(["setDescription","setConfirmationMessage"]),getId:()=>id,getItems:()=>items,
+      ...builder(["setDescription","setConfirmationMessage"]),getId:()=>id,getItems:()=>items,getResponses:()=>[],
+      getDestinationId:()=>{
+        if (!destination) throw Error("The form does not have a response destination.");
+        return destination;
+      },setDestination:(_,sheetId)=>{destination=sheetId;},
       supportsAdvancedResponderPermissions:()=>true,isPublished:()=>published,
       setPublished:value=>{published=value;},
       getPublishedUrl:()=> "https://docs.google.com/forms/d/"+id+"/viewform",
@@ -231,7 +236,7 @@ test("Forms setup reuses the linked yearbook and deduplicates private intake",()
   context.console = {log(){},error:console.error};
   const validation = () => builder(["requireTextIsEmail","requireTextIsUrl","requireNumberBetween","requireTextLengthLessThanOrEqualTo","build"]);
   context.FormApp = {create:()=>buildForm(crypto.randomUUID()),openById:id=>forms.get(id),createTextValidation:validation,
-    createParagraphTextValidation:validation,ItemType:{FILE_UPLOAD:"file"}};
+    createParagraphTextValidation:validation,ItemType:{FILE_UPLOAD:"file"},DestinationType:{SPREADSHEET:"spreadsheet"}};
   context.ScriptApp = {
     getProjectTriggers:()=>triggers,
     newTrigger:handler=>({forForm:form=>({onFormSubmit:()=>({create:()=>triggers.push({
@@ -244,6 +249,13 @@ test("Forms setup reuses the linked yearbook and deduplicates private intake",()
   assert.equal(triggers.length,3);
   assert.equal(yearbook.getItems().length,1);
   const map = forms.get(properties.get("METI_MAP_FORM_ID"));
+  const adventures = forms.get(properties.get("METI_ADVENTURES_FORM_ID"));
+  map.setDestination("spreadsheet","existing-map-sheet");
+  context.connectMETIParticipantSheets_();
+  context.connectMETIParticipantSheets_();
+  assert.equal(map.getDestinationId(),"existing-map-sheet");
+  assert.equal(adventures.getDestinationId(),"sheet");
+  assert.equal(triggers.length,3);
   assert.equal(map.getItems().filter(item=>item.getTitle()==="Host company name").length,1);
   assert.equal(expect(call("directory")).forms.yearbook,yearbook.getPublishedUrl());
   const response = {

@@ -67,7 +67,8 @@ function doGet(e) {
     const props = PropertiesService.getScriptProperties();
     const origin = props.getProperty("METI_WEBSITE_ORIGIN");
     const ready = Boolean(origin && props.getProperty("METI_SYNC_READY_ORIGIN") === origin);
-    return ContentService.createTextOutput(JSON.stringify({ready}))
+    const participantSheetsReady = props.getProperty("METI_PARTICIPANT_SHEETS_VERSION") === METI_PARTICIPANT_SHEETS_VERSION;
+    return ContentService.createTextOutput(JSON.stringify({ready,participantSheetsReady}))
       .setMimeType(ContentService.MimeType.JSON);
   }
   const nonce = String(e.parameter.bridge || "");

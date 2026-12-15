@@ -2,6 +2,7 @@
 const METI_FORM_LINKS = {
   map:"METI_MAP_FORM_URL", yearbook:"METI_YEARBOOK_FORM_URL", adventures:"METI_ADVENTURES_FORM_URL"
 };
+const METI_PARTICIPANT_SHEETS_VERSION = "1";
 const MAP_PREFECTURES = ("Hokkaido Aomori Iwate Miyagi Akita Yamagata Fukushima Ibaraki Tochigi Gunma Saitama Chiba Tokyo Kanagawa Niigata Toyama Ishikawa Fukui Yamanashi Nagano Gifu Shizuoka Aichi Mie Shiga Kyoto Osaka Hyogo Nara Wakayama Tottori Shimane Okayama Hiroshima Yamaguchi Tokushima Kagawa Ehime Kochi Fukuoka Saga Nagasaki Kumamoto Oita Miyazaki Kagoshima Okinawa").split(" ");
 const MAP_FORM_FIELDS = [
   {title:"Full name",required:true}, {title:"Email address",type:"email",required:true,help:"Use the same address as on your METI yearbook submission. Organizers use it privately to match records."},
@@ -117,7 +118,38 @@ function configureMETIPublicContacts() {
 function updateMETIParticipantForms() {
   configureMETIPublicContacts();
   setupMETIForms_();
+  connectMETIParticipantSheets_();
+}
+
+function connectMETIParticipantSheets_() {
+  const db = tabs_();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    if (db.props.getProperty("METI_PARTICIPANT_SHEETS_VERSION") === METI_PARTICIPANT_SHEETS_VERSION) return;
+    const forms = ["METI_MAP_FORM_ID","METI_ADVENTURES_FORM_ID"].map(key => {
+      const id = db.props.getProperty(key);
+      if (!id) fail_("The Map and Adventures forms must be configured first.");
+      return FormApp.openById(id);
+    });
+    const destinations = forms.map(form => {
+      try {
+        return form.getDestinationId();
+      } catch (error) {
+        if (!/no (?:response )?destination|does not have an? (?:response )?destination|応答先がありません/i.test(String(error.message))) throw error;
+        return "";
+      }
+    });
+    forms.forEach((form,index) => {
+      if (!destinations[index]) form.setDestination(FormApp.DestinationType.SPREADSHEET,db.id);
+    });
+    const portrait = MAP_FORM_FIELDS.find(field => field.title === "Public placement portrait link");
+    if (!forms[0].getItems().some(item => item.getTitle() === portrait.title)) addMETIFormItem_(forms[0],portrait);
+  } finally {
+    lock.releaseLock();
+  }
   syncMETIFormResponses_(true);
+  db.props.setProperty("METI_PARTICIPANT_SHEETS_VERSION",METI_PARTICIPANT_SHEETS_VERSION);
 }
 
 function initializeMETIProduction_() {
