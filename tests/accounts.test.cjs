@@ -221,10 +221,15 @@ test("a private adventure folder publishes only the submitted photo selection",(
   assert.equal(call("formPhoto",{id,index:1}).ok,false);
 
   const secondId = "b".repeat(64);
+  const additionalPhotos = ["adventurePhoto_003","adventurePhoto_004","adventurePhoto_005","adventurePhoto_006"];
+  for (const photo of additionalPhotos) {
+    drive.set(photo,Buffer.from([6]));
+    shares.push(photo);
+  }
   context.upsertMETIIntake_({sheet:context.SpreadsheetApp.openById()},[{...submission,id:secondId}]);
   tables.Form_Intake.find(row => row[0] === secondId)[5] = "approved";
-  assert.equal(expect(call("directory")).adventures.find(item => item.id === secondId).photoCount,2);
-  assert.equal(expect(call("formPhoto",{id:secondId,index:1})),"data:image/jpeg;base64,Ag==");
+  assert.equal(expect(call("directory")).adventures.find(item => item.id === secondId).photoCount,6);
+  assert.equal(expect(call("formPhoto",{id:secondId,index:5})),"data:image/jpeg;base64,Bg==");
 });
 
 test("only administrators publish or hide the film",()=>{

@@ -28,7 +28,7 @@ const ADVENTURE_FORM_FIELDS = [
     choices:["Group outing","Solo visit","Snow or nature","Dance or party","Festival","Temple or cultural site","Restaurant or colleagues","Other"]},
   {title:"Photo caption",type:"paragraph",required:true,limit:500,help:"Tell us what happened in a few sentences. Only identify other people with their permission."},
   {title:ADVENTURE_FOLDER_TITLE,type:"paragraph",pattern:ADVENTURE_FOLDER_PATTERN.source,required:true,
-    help:"Put your photo or photos in one Google Drive folder (up to five JPEG, PNG or WebP files). Share the folder with mnitin59@gmail.com as a Viewer and paste the folder link here. Keep downloads enabled for viewers."},
+    help:"Put your JPEG, PNG or WebP photos directly in one Google Drive folder. Share the folder with mnitin59@gmail.com as a Viewer and paste the folder link here. Keep downloads enabled for viewers."},
   {title:"Adventure publication consent",type:"consent",required:true,help:"I have permission to share these photos and captions for possible publication after organizer review."}
 ];
 const YEARBOOK_FORM_FIELDS = [
@@ -432,7 +432,7 @@ function reviewIntake_(db,action,request) {
     if (notes.length) fail_(notes[0]);
     if (folder && !files.length) {
       const photos = adventureFolderFiles_(folder);
-      if (!photos.length) fail_("The folder must contain one to five JPEG, PNG or WebP photos and be shared with mnitin59@gmail.com as a Viewer.");
+      if (!photos.length) fail_("Add at least one JPEG, PNG or WebP photo directly to the folder and share it with mnitin59@gmail.com as a Viewer.");
       update.adventurePhotos = JSON.stringify(photos);
     }
   }
@@ -511,7 +511,6 @@ function adventureFolderFiles_({id,resourceKey}) {
       const file = files.next();
       if (!file.isTrashed() && PHOTO_MIME_TYPES.includes(file.getMimeType())) {
         photos.push(file.getId());
-        if (photos.length > 5) return [];
       }
     }
     return photos.sort();
@@ -520,7 +519,7 @@ function adventureFolderFiles_({id,resourceKey}) {
 function savedAdventurePhotos_(value) {
   try {
     const photos = JSON.parse(value);
-    return Array.isArray(photos) ? photos.filter(id => typeof id === "string" && /^[\w-]{10,}$/.test(id)).slice(0,5) : [];
+    return Array.isArray(photos) ? photos.filter(id => typeof id === "string" && /^[\w-]{10,}$/.test(id)) : [];
   } catch { return []; }
 }
 function normalizeFormRow_(row) {
