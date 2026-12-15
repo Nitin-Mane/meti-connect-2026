@@ -25,7 +25,7 @@ function service() {
     DriveApp:{
       getFileById:id=>{
         if (!drive.has(id)) throw Error("Unknown file");
-        return {isTrashed:()=>false,getMimeType:()=>"image/jpeg",getThumbnail:()=>null,getSize:()=>drive.get(id).length,
+        return {getId:()=>id,isTrashed:()=>false,getMimeType:()=>"image/jpeg",getThumbnail:()=>null,getSize:()=>drive.get(id).length,
           getBlob:()=>({getContentType:()=>"image/jpeg",getBytes:()=>drive.get(id)})};
       }
     },
@@ -182,6 +182,51 @@ test("the spreadsheet controls public profiles, pins, stories and photos",()=>{
   assert.equal(call("formPhoto",{id:adventure,index:0}).ok,false);
 });
 
+test("a private adventure folder publishes only the submitted photo selection",()=>{
+  const {call,context,drive,tables} = service();
+  const folderId = "privateFolder_123";
+  const first = "adventurePhoto_001";
+  const second = "adventurePhoto_002";
+  const shares = [];
+  let accessible = false;
+  context.DriveApp.getFolderByIdAndResourceKey = (id,key) => {
+    assert.equal(id,folderId);
+    assert.equal(key,"sample-key");
+    if (!accessible) throw Error("Access denied");
+    const files = shares.map(context.DriveApp.getFileById);
+    return {isTrashed:()=>false,getFiles:()=>({hasNext:()=>files.length > 0,next:()=>files.shift()})};
+  };
+  drive.set(first,Buffer.from([1]));
+  drive.set(second,Buffer.from([2]));
+  shares.push(first);
+  const folderLink = "https://drive.google.com/drive/folders/"+folderId+"?resourcekey=sample-key";
+  const id = "a".repeat(64);
+  const answers = Object.entries({
+    "Adventure title":"A visit","City or town":"Kyoto","Category":"Culture","Photo caption":"Winter weekend",
+    "Google Drive folder link":folderLink,"Adventure publication consent":"I agree"
+  }).map(([title,value])=>({title,value}));
+  const submission = {id,kind:"adventures",submittedAt:"2026-12-14T00:00:00Z",email:"intern@example.com",
+    answers:JSON.stringify(answers),status:"pending"};
+  context.upsertMETIIntake_({sheet:context.SpreadsheetApp.openById()},[submission]);
+  assert.equal(expect(call("adminFormIntake",admin)).rows[0].answers.find(answer => answer.title.includes("folder")).value,folderLink);
+  assert.equal(call("formPhoto",{id}).ok,false);
+  assert.equal(call("adminFormReview",{...admin,intakeId:id,status:"approved"}).ok,false);
+  accessible = true;
+  expect(call("adminFormReview",{...admin,intakeId:id,status:"approved"}));
+  shares.push(second);
+  const story = expect(call("directory")).adventures[0];
+  assert.equal(story.photoCount,1);
+  assert.ok(!JSON.stringify(story).includes(folderId));
+  assert.equal(expect(call("formPhoto",{id})),"data:image/jpeg;base64,AQ==");
+  assert.equal(call("formPhoto",{id,index:1}).ok,false);
+
+  const secondId = "b".repeat(64);
+  context.upsertMETIIntake_({sheet:context.SpreadsheetApp.openById()},[{...submission,id:secondId}]);
+  tables.Form_Intake.find(row => row[0] === secondId)[5] = "approved";
+  assert.equal(expect(call("directory")).adventures.find(item => item.id === secondId).photoCount,2);
+  assert.equal(expect(call("formPhoto",{id:secondId,index:1})),"data:image/jpeg;base64,Ag==");
+});
+
 test("only administrators publish or hide the film",()=>{
   const {call} = service();
   expect(call("adminFilmSave",{...admin,data:{url:"https://example.com/film.mp4",caption:"Cohort cut",published:true}}));
@@ -234,7 +279,8 @@ test("Forms setup reuses the linked yearbook and deduplicates private intake",()
   const yearbook = buildForm(yearbookId);
   yearbook.addTextItem().setTitle("Full name");
   context.console = {log(){},error:console.error};
-  const validation = () => builder(["requireTextIsEmail","requireTextIsUrl","requireNumberBetween","requireTextLengthLessThanOrEqualTo","build"]);
+  const validation = () => builder(["requireTextIsEmail","requireTextIsUrl","requireNumberBetween","requireTextLengthLessThanOrEqualTo",
+    "requireTextMatchesPattern","setHelpText","build"]);
   context.FormApp = {create:()=>buildForm(crypto.randomUUID()),openById:id=>forms.get(id),createTextValidation:validation,
     createParagraphTextValidation:validation,ItemType:{FILE_UPLOAD:"file"},DestinationType:{SPREADSHEET:"spreadsheet"}};
   context.ScriptApp = {

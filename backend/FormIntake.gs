@@ -17,13 +17,18 @@ const MAP_FORM_FIELDS = [
   {title:"Internship description",type:"paragraph",limit:300,help:"Describe your work in one or two lines. Omit confidential details."},
   {title:"Internship Map publication consent",type:"consent",required:true,help:"I agree to publication of my name, host company, position and public office location after organizer review."}
 ];
+const ADVENTURE_FOLDER_TITLE = "Google Drive folder link";
+const ADVENTURE_LEGACY_PHOTO_TITLE = "Google Drive photo links";
+const ADVENTURE_FOLDER_PATTERN = /^https:\/\/drive\.google\.com\/drive\/(?:u\/\d+\/)?folders\/([\w-]{10,})\/?(?:\?[^\s#]+)?(?:#[^\s]*)?$/;
+const PHOTO_MIME_TYPES = ["image/jpeg","image/png","image/webp"];
 const ADVENTURE_FORM_FIELDS = [
   {title:"Full name",required:true}, {title:"Email address",type:"email",required:true,help:"Use the same address as on your METI yearbook submission. Organizers use it privately to match records."},
   {title:"Adventure title",required:true,limit:80}, {title:"City or town",required:true,help:"This is used to group your story on the Adventures page."},
   {title:"Category",type:"choice",required:true,
     choices:["Group outing","Solo visit","Snow or nature","Dance or party","Festival","Temple or cultural site","Restaurant or colleagues","Other"]},
   {title:"Photo caption",type:"paragraph",required:true,limit:500,help:"Tell us what happened in a few sentences. Only identify other people with their permission."},
-  {title:"Google Drive photo links",type:"paragraph",required:true,help:"In Google Drive, share each photo with mnitin59@gmail.com as a Viewer. Paste one file link per line, up to five photos."},
+  {title:ADVENTURE_FOLDER_TITLE,type:"paragraph",pattern:ADVENTURE_FOLDER_PATTERN.source,required:true,
+    help:"Put your photo or photos in one Google Drive folder (up to five JPEG, PNG or WebP files). Share the folder with mnitin59@gmail.com as a Viewer and paste the folder link here. Keep downloads enabled for viewers."},
   {title:"Adventure publication consent",type:"consent",required:true,help:"I have permission to share these photos and captions for possible publication after organizer review."}
 ];
 const YEARBOOK_FORM_FIELDS = [
@@ -121,13 +126,17 @@ function updateMETIParticipantForms() {
 }
 
 function updateMETIAdventuresForm_() {
-  const props = PropertiesService.getScriptProperties();
-  const form = FormApp.openById(props.getProperty("METI_ADVENTURES_FORM_ID"));
+  const db = tabs_();
+  const headers = HEADERS.Form_Intake;
+  db.sheet.getSheetByName("Form_Intake").getRange(1,headers.length).setValue(headers[headers.length-1]);
+  const form = FormApp.openById(db.props.getProperty("METI_ADVENTURES_FORM_ID"));
   const fields = new Map(ADVENTURE_FORM_FIELDS.map(field => [field.title,field]));
   const items = form.getItems();
   for (const item of items) {
+    if (item.getTitle() === ADVENTURE_LEGACY_PHOTO_TITLE) item.setTitle(ADVENTURE_FOLDER_TITLE);
     const field = fields.get(item.getTitle());
     if (field?.help) item.setHelpText(field.help);
+    if (field?.pattern) setMETIPattern_(item.asParagraphTextItem(),field.pattern);
   }
   const retired = new Set(["Prefecture","Public location or landmark","Date of visit","Photo credit"]);
   const obsolete = items.filter(item => retired.has(item.getTitle()));
@@ -295,6 +304,7 @@ function ensureMETIForm_(props,property,title,description,fields) {
     form.setDescription(description).setConfirmationMessage("Thanks. The yearbook organizers will review your submission.");
   }
   const titles = new Set(form.getItems().map(item => item.getTitle()));
+  if (titles.has(ADVENTURE_LEGACY_PHOTO_TITLE)) titles.add(ADVENTURE_FOLDER_TITLE);
   for (const field of fields) if (!titles.has(field.title)) addMETIFormItem_(form,field);
   return form;
 }
@@ -307,6 +317,7 @@ function addMETIFormItem_(form,field) {
   else if (field.type === "paragraph") {
     item = form.addParagraphTextItem();
     if (field.limit) item.setValidation(FormApp.createParagraphTextValidation().requireTextLengthLessThanOrEqualTo(field.limit).build());
+    if (field.pattern) setMETIPattern_(item,field.pattern);
   } else {
     item = form.addTextItem();
     if (field.type === "email") item.setValidation(FormApp.createTextValidation().requireTextIsEmail().build());
@@ -316,6 +327,11 @@ function addMETIFormItem_(form,field) {
   }
   item.setTitle(field.title).setRequired(Boolean(field.required));
   if (field.help) item.setHelpText(field.help);
+}
+
+function setMETIPattern_(item,pattern) {
+  item.setValidation(FormApp.createParagraphTextValidation().requireTextMatchesPattern(pattern)
+    .setHelpText("Paste one Google Drive folder link.").build());
 }
 
 function captureMETIFormSubmission_(event) {
@@ -352,6 +368,10 @@ function upsertMETIIntake_(db,prepared) {
     for (const data of prepared) {
       const previous = existing.get(data.id);
       if (previous && previous.answers === data.answers && previous.email === data.email) continue;
+      if (data.kind === "adventures") {
+        const folder = adventureFolder_(answerLookup_(data)(ADVENTURE_FOLDER_TITLE));
+        if (folder) data.adventurePhotos = JSON.stringify(adventureFolderFiles_(folder));
+      }
       writeRow_(db,"Form_Intake",data,previous?.sheetRow);
     }
     SpreadsheetApp.flush();
@@ -370,7 +390,8 @@ function serializeFormResponse_(kind,id,response) {
     }
     const value = answer instanceof Date ? Utilities.formatDate(answer,Session.getScriptTimeZone(),"yyyy-MM-dd") :
       Array.isArray(answer) ? answer.join("\n") : String(answer ?? "");
-    return {title:item.getTitle(),value:value.slice(0,2000)};
+    const title = item.getTitle();
+    return {title:title === ADVENTURE_FOLDER_TITLE && driveFiles_(value).length ? ADVENTURE_LEGACY_PHOTO_TITLE : title,value:value.slice(0,2000)};
   });
   const email = response.getRespondentEmail() || fields.find(field => /^e[ -]?mail(?: address)?$/i.test(field.title))?.value || "";
   const encoded = [];
@@ -405,11 +426,17 @@ function reviewIntake_(db,action,request) {
   if (!row) fail_("Form response unavailable.");
   const status = request.status;
   if (!["approved","pending","reviewed"].includes(status)) fail_("Invalid review status.");
+  const update = {...row,status};
   if (status === "approved") {
-    const {notes} = normalizeFormRow_(row);
+    const {notes,folder,files} = normalizeFormRow_(row);
     if (notes.length) fail_(notes[0]);
+    if (folder && !files.length) {
+      const photos = adventureFolderFiles_(folder);
+      if (!photos.length) fail_("The folder must contain one to five JPEG, PNG or WebP photos and be shared with mnitin59@gmail.com as a Viewer.");
+      update.adventurePhotos = JSON.stringify(photos);
+    }
   }
-  commit_(db,action,row.id,new Date().toISOString(),[["Form_Intake",{...row,status},row.sheetRow]]);
+  commit_(db,action,row.id,new Date().toISOString(),[["Form_Intake",update,row.sheetRow]]);
   return {};
 }
 
@@ -469,12 +496,39 @@ function driveFiles_(value) {
     .filter(Boolean).map(match => match[1] || match[2]);
   return [...new Set(ids)].slice(0,5);
 }
+function adventureFolder_(value) {
+  const match = ADVENTURE_FOLDER_PATTERN.exec(value);
+  if (!match) return null;
+  return {id:match[1],resourceKey:/[?&]resourcekey=([\w-]+)(?:[&#]|$)/i.exec(value)?.[1]};
+}
+function adventureFolderFiles_({id,resourceKey}) {
+  try {
+    const folder = resourceKey ? DriveApp.getFolderByIdAndResourceKey(id,resourceKey) : DriveApp.getFolderById(id);
+    if (folder.isTrashed()) return [];
+    const files = folder.getFiles();
+    const photos = [];
+    while (files.hasNext()) {
+      const file = files.next();
+      if (!file.isTrashed() && PHOTO_MIME_TYPES.includes(file.getMimeType())) {
+        photos.push(file.getId());
+        if (photos.length > 5) return [];
+      }
+    }
+    return photos.sort();
+  } catch { return []; }
+}
+function savedAdventurePhotos_(value) {
+  try {
+    const photos = JSON.parse(value);
+    return Array.isArray(photos) ? photos.filter(id => typeof id === "string" && /^[\w-]{10,}$/.test(id)).slice(0,5) : [];
+  } catch { return []; }
+}
 function normalizeFormRow_(row) {
   const answer = answerLookup_(row);
   const email = emailInput_(row.email);
   const notes = [];
   const kind = row.kind;
-  let data, files = [], placementIdentity;
+  let data, files = [], placementIdentity, folder;
   if (kind === "yearbook") {
     const firstName = answer("First Name","Given name").slice(0,60);
     const lastName = answer("Last Name","Surname","Family name").slice(0,60);
@@ -541,9 +595,12 @@ function normalizeFormRow_(row) {
     const caption = answer("Photo caption","Caption","Description");
     const prefecture = MAP_PREFECTURES.find(name => fieldKey_(name) === fieldKey_(answer("Prefecture"))) || "";
     const date = answer("Date of visit","Visit date");
-    files = driveFiles_(answer("Photos","Adventure photos","Photo upload")+"\n"+answer("Google Drive photo links","Photo links","Drive link"));
+    const folderLink = answer(ADVENTURE_FOLDER_TITLE);
+    folder = adventureFolder_(folderLink);
+    files = folder ? savedAdventurePhotos_(row.adventurePhotos) :
+      driveFiles_(answer("Photos","Adventure photos","Photo upload")+"\n"+answer(ADVENTURE_LEGACY_PHOTO_TITLE,"Photo links","Drive link"));
     if (!title || !city || !topic || !caption) notes.push("Title, city, category and caption are required.");
-    if (!files.length) notes.push("At least one Drive photo link or upload is required.");
+    if (!folder && !files.length) notes.push("Enter a Google Drive folder link.");
     if (!consentGranted_(answer("Adventure publication consent"))) notes.push("Adventure publication consent is required.");
     data = {title:title.slice(0,80),city:city.slice(0,70),topic:topic.slice(0,60),caption:caption.slice(0,500),prefecture,
       visitDate:/^\d{4}-\d{2}-\d{2}$/.test(date) ? date : "",
@@ -551,7 +608,7 @@ function normalizeFormRow_(row) {
   } else {
     notes.push("Unknown form type.");
   }
-  return {id:row.id,kind,email,data,files,notes,placementIdentity};
+  return {id:row.id,kind,email,data,files,notes,placementIdentity,folder};
 }
 function publishedFormContent_(db) {
   const items = read_(db,"Form_Intake")
@@ -574,7 +631,7 @@ function publishedFormContent_(db) {
     return [{id:item.id,...item.data,name,japaneseName:item.placementIdentity.japaneseName || member?.data.japaneseName || "",
       hasPhoto:Boolean(photo),photoVersion:photo ? digest_(photo) : ""}];
   });
-  const adventures = items.filter(item => item.kind === "adventures").map(item => {
+  const adventures = items.filter(item => item.kind === "adventures" && item.files.length).map(item => {
     files.set(item.id,item.files);
     return {id:item.id,...item.data,hasPhoto:true,photoCount:item.files.length,updatedAt:digest_(item.files.join(","))};
   }).reverse();
@@ -586,11 +643,10 @@ function publishedFormPhoto_(content,request) {
   if (!id) fail_("Photo unavailable.");
   try {
     const file = DriveApp.getFileById(id);
-    const imageTypes = ["image/jpeg","image/png","image/webp"];
     const fileType = file.getMimeType();
-    if (file.isTrashed() || !imageTypes.includes(fileType)) fail_("Photo unavailable.");
+    if (file.isTrashed() || !PHOTO_MIME_TYPES.includes(fileType)) fail_("Photo unavailable.");
     const thumbnail = file.getThumbnail();
-    if (thumbnail && imageTypes.includes(thumbnail.getContentType())) {
+    if (thumbnail && PHOTO_MIME_TYPES.includes(thumbnail.getContentType())) {
       const bytes = thumbnail.getBytes();
       if (bytes.length && bytes.length <= 524288) {
         return "data:"+thumbnail.getContentType()+";base64,"+Utilities.base64Encode(bytes);

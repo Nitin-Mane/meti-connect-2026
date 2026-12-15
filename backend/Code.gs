@@ -6,7 +6,7 @@ const HEADERS = {
   Admins:["keyHash","label","enabled","email"],
   Accounts:["id","label","keyHash","status","updatedAt","email"],
   Adventures:["id","ownerId","title","city","topic","caption","fileId","status","updatedAt"],
-  Form_Intake:["id","kind","submittedAt","email","answers","status"],
+  Form_Intake:["id","kind","submittedAt","email","answers","status","adventurePhotos"],
   Settings:["key","value"],
   Consent:["id","publish","poster","version","updatedAt","pdf"],
   Activity_Log:["time","id","action"]

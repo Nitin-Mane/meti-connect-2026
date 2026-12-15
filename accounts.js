@@ -16,6 +16,7 @@ const accountWords = {
   noAdventures:["No published adventures yet.","公開された思い出はまだありません。"],
   formResponses:["Form responses","フォーム回答"],noFormResponses:["No form responses yet.","フォーム回答はまだありません。"],
   openResponsesSheet:["Open response spreadsheet","回答スプレッドシートを開く"],
+  openPhotoFolder:["Open photo folder","写真フォルダを開く"],
   formQueueHint:["Approve a response here or set its status to approved in the Form_Intake sheet. The website reads approved responses automatically.","ここで回答を承認するか、Form_Intake シートのステータスを approved に設定してください。ウェブサイトに自動で反映されます。"],
   reviewed:["Reviewed","確認済み"],markReviewed:["Mark reviewed","確認済みにする"],
   publishForm:["Approve for website","ウェブサイトへの掲載を承認"],unpublishForm:["Unpublish","公開を取り消す"],
@@ -98,7 +99,13 @@ function formIntake({rows:records,sheetUrl},region) {
     for (const answer of record.answers) {
       const value = el("dd",answer.value);
       const links = answer.value.split(/\s*\n\s*/).filter(Boolean);
-      if (links.length && links.every(link => /^https:\/\/drive\.google\.com\/(?:file\/d\/|open\?id=)[\w-]+/.test(link) && safeLink(link))) {
+      const folderLink = answer.value.trim();
+      if (record.kind === "adventures" && answer.title === "Google Drive folder link" &&
+          /^https:\/\/drive\.google\.com\/drive\/(?:u\/\d+\/)?folders\/[\w-]+(?:[/?#]|$)/.test(folderLink) && safeLink(folderLink)) {
+        const anchor = el("a",t("openPhotoFolder")+" ↗","button secondary");
+        Object.assign(anchor,{href:safeLink(folderLink),target:"_blank",rel:"noopener noreferrer"});
+        value.replaceChildren(anchor);
+      } else if (links.length && links.every(link => /^https:\/\/drive\.google\.com\/(?:file\/d\/|open\?id=)[\w-]+/.test(link) && safeLink(link))) {
         value.replaceChildren();
         links.forEach((link,index) => {
           const anchor = el("a",t("adventurePhoto")+" "+(index+1)+" ↗","button secondary");
