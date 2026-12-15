@@ -113,6 +113,7 @@ test("the spreadsheet controls public profiles, pins, stories and photos",()=>{
   },"approved");
   const adventure = add("adventures",{
     "Adventure title":"A visit","City or town":"Kyoto","Category":"Culture","Photo caption":"Winter weekend",
+    "Full name":"Private Test Name","Name to show on your story":"A. Contributor",
     "Google Drive photo links":"https://drive.google.com/open?id="+adventurePhoto
   },"pending");
   assert.equal(expect(call("directory")).profiles.length,0);
@@ -173,6 +174,8 @@ test("the spreadsheet controls public profiles, pins, stories and photos",()=>{
   adventureRow[5] = "approved";
   const story = expect(call("directory")).adventures[0];
   assert.equal(story.title,"A visit");
+  assert.equal(story.byline,"A. Contributor");
+  assert.ok(!JSON.stringify(story).includes("Private Test Name"));
   assert.equal(story.visitDate,"2026-12-12");
   assert.equal(story.prefecture,"Kyoto");
   assert.equal(story.email,undefined);

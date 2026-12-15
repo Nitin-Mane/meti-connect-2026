@@ -87,6 +87,7 @@ const words = {
   allCities:["All cities","すべての都市"],pausePhotos:["Pause featured photos","写真の切り替えを停止"],playPhotos:["Play featured photos","写真の切り替えを再生"],
   photoGallery:["Story photos","思い出の写真"],previousPhoto:["Previous photo","前の写真"],nextPhoto:["Next photo","次の写真"],
   photoUnavailable:["This photo could not load.","写真を読み込めませんでした。"],
+  storyBy:["By {name}","投稿者：{name}"],
   close:["Close","閉じる"]
 };
 Object.assign(words,accountWords);
@@ -756,15 +757,20 @@ function openStory(story) {
   openDialog(story.title[column]);
   const article = el("article","","journal-story");
   if (story.image || story.hasPhoto) article.append(storySlider(story,column));
-  article.append(storyDetails(story,column));
+  article.append(storyDetails(story,column,true));
   const metadata = [story.location,story.prefecture,story.visitDate,story.credit].filter(Boolean);
   if (metadata.length) article.append(el("p",metadata.join(" / "),"hint"));
   body.append(article);
 }
-function storyDetails(story,column) {
+function storyDetails(story,column,showByline = false) {
   const copy = el("div","","journal-details");
-  copy.append(el("p",story.place[column]+" / "+story.topic[column],"eyebrow section-label"),el("p",story.text[column]));
+  copy.append(el("p",story.place[column]+" / "+story.topic[column],"eyebrow section-label"));
+  if (showByline && story.byline) copy.append(el("p",storyByline(story),"journal-byline"));
+  copy.append(el("p",story.text[column]));
   return copy;
+}
+function storyByline(story) {
+  return t("storyBy").replace("{name}",() => story.byline);
 }
 function storySlider(story,column) {
   const count = story.photoCount || 1;
@@ -856,6 +862,7 @@ function renderReel() {
     button.append(storyImage(story));
     const copy = el("span","","reel-caption");
     copy.append(el("span",story.place[column],"eyebrow"),el("strong",story.title[column]),iconNode("arrow"));
+    if (story.byline) copy.append(el("span",storyByline(story),"reel-byline"));
     button.append(copy);
     button.addEventListener("click",() => openStory(story));
     feature.append(button,storyDetails(story,column));
@@ -871,8 +878,9 @@ function renderReel() {
     view.append(storyImage(story));
     view.addEventListener("click",() => openStory(story));
     const copy = el("div");
-    copy.append(el("span",story.place[column]+" / "+story.topic[column],"eyebrow section-label"),
-      el("h3",story.title[column]),el("p",story.text[column]));
+    copy.append(el("span",story.place[column]+" / "+story.topic[column],"eyebrow section-label"),el("h3",story.title[column]));
+    if (story.byline) copy.append(el("p",storyByline(story),"journal-byline"));
+    copy.append(el("p",story.text[column]));
     article.append(view,copy);
     gallery.append(article);
   }

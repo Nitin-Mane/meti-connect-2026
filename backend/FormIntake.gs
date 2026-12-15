@@ -18,11 +18,13 @@ const MAP_FORM_FIELDS = [
   {title:"Internship Map publication consent",type:"consent",required:true,help:"I agree to publication of my name, host company, position and public office location after organizer review."}
 ];
 const ADVENTURE_FOLDER_TITLE = "Google Drive folder link";
+const ADVENTURE_BYLINE_TITLE = "Name to show on your story";
 const ADVENTURE_LEGACY_PHOTO_TITLE = "Google Drive photo links";
 const ADVENTURE_FOLDER_PATTERN = /^https:\/\/drive\.google\.com\/drive\/(?:u\/\d+\/)?folders\/([\w-]{10,})\/?(?:\?[^\s#]+)?(?:#[^\s]*)?$/;
 const PHOTO_MIME_TYPES = ["image/jpeg","image/png","image/webp"];
 const ADVENTURE_FORM_FIELDS = [
   {title:"Full name",required:true}, {title:"Email address",type:"email",required:true,help:"Use the same address as on your METI yearbook submission. Organizers use it privately to match records."},
+  {title:ADVENTURE_BYLINE_TITLE,limit:90,help:"Optional. Enter the name you want shown publicly on your Adventures story."},
   {title:"Adventure title",required:true,limit:80}, {title:"City or town",required:true,help:"This is used to group your story on the Adventures page."},
   {title:"Category",type:"choice",required:true,
     choices:["Group outing","Solo visit","Snow or nature","Dance or party","Festival","Temple or cultural site","Restaurant or colleagues","Other"]},
@@ -132,6 +134,9 @@ function updateMETIAdventuresForm_() {
   const form = FormApp.openById(db.props.getProperty("METI_ADVENTURES_FORM_ID"));
   const fields = new Map(ADVENTURE_FORM_FIELDS.map(field => [field.title,field]));
   const items = form.getItems();
+  if (!items.some(item => item.getTitle() === ADVENTURE_BYLINE_TITLE)) {
+    addMETIFormItem_(form,fields.get(ADVENTURE_BYLINE_TITLE));
+  }
   for (const item of items) {
     if (item.getTitle() === ADVENTURE_LEGACY_PHOTO_TITLE) item.setTitle(ADVENTURE_FOLDER_TITLE);
     const field = fields.get(item.getTitle());
@@ -392,7 +397,7 @@ function serializeFormResponse_(kind,id,response) {
       Array.isArray(answer) ? answer.join("\n") : String(answer ?? "");
     const title = item.getTitle();
     return {title:title === ADVENTURE_FOLDER_TITLE && driveFiles_(value).length ? ADVENTURE_LEGACY_PHOTO_TITLE : title,value:value.slice(0,2000)};
-  });
+  }).filter(field => field.title !== ADVENTURE_BYLINE_TITLE || field.value.trim());
   const email = response.getRespondentEmail() || fields.find(field => /^e[ -]?mail(?: address)?$/i.test(field.title))?.value || "";
   const encoded = [];
   let length = 2;
@@ -595,13 +600,16 @@ function normalizeFormRow_(row) {
     const prefecture = MAP_PREFECTURES.find(name => fieldKey_(name) === fieldKey_(answer("Prefecture"))) || "";
     const date = answer("Date of visit","Visit date");
     const folderLink = answer(ADVENTURE_FOLDER_TITLE);
+    const organizerByline = email === "mnitin59@gmail.com" &&
+      PropertiesService.getScriptProperties().getProperty("METI_ADVENTURE_ORGANIZER_BYLINE") === row.id;
+    const byline = answer(ADVENTURE_BYLINE_TITLE) || (organizerByline ? answer("Full name") : "");
     folder = adventureFolder_(folderLink);
     files = folder ? savedAdventurePhotos_(row.adventurePhotos) :
       driveFiles_(answer("Photos","Adventure photos","Photo upload")+"\n"+answer(ADVENTURE_LEGACY_PHOTO_TITLE,"Photo links","Drive link"));
     if (!title || !city || !topic || !caption) notes.push("Title, city, category and caption are required.");
     if (!folder && !files.length) notes.push("Enter a Google Drive folder link.");
     if (!consentGranted_(answer("Adventure publication consent"))) notes.push("Adventure publication consent is required.");
-    data = {title:title.slice(0,80),city:city.slice(0,70),topic:topic.slice(0,60),caption:caption.slice(0,500),prefecture,
+    data = {title:title.slice(0,80),city:city.slice(0,70),topic:topic.slice(0,60),caption:caption.slice(0,500),byline:byline.slice(0,90),prefecture,
       visitDate:/^\d{4}-\d{2}-\d{2}$/.test(date) ? date : "",
       credit:answer("Photo credit","Photographer").slice(0,90),location:answer("Public location or landmark","Location").slice(0,120)};
   } else {

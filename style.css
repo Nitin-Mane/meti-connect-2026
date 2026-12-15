@@ -266,6 +266,8 @@ form .check{display:flex;gap:8px;align-items:start}
 .reel-caption{display:grid;grid-template-columns:1fr auto;align-items:end;width:100%;column-gap:6px}
 .reel-caption .eyebrow{grid-column:1/-1;color:var(--gold)}
 .reel-caption strong{font:600 clamp(15px,2.5vw,25px)/1.13 var(--serif);margin-top:4px}
+.reel-caption .reel-byline{grid-column:1/-1;margin-top:6px;color:#f7ddc8;font-size:.85rem;overflow-wrap:anywhere}
+.journal-byline{font-weight:600;overflow-wrap:anywhere}
 .journal-story{display:grid;gap:14px}
 .journal-details{display:grid;gap:5px;padding:2px 0 2px 12px;border-inline-start:2px solid var(--gold);text-wrap:pretty}
 .journal-details p{margin:0}
