@@ -514,9 +514,7 @@ function openProfile(profile) {
     meta.append(link);
   }
   detail.append(portraitBox(profile),meta);
-  body.append(detail);
-  appendPersonalQuote(body,profile.quote);
-  body.append(socialPanel(publicSocials(profile)),profileNav(t("businessCard"),"arrow",() => showBusinessCard(profile)));
+  body.append(detail,socialPanel(publicSocials(profile)),profileNav(t("businessCard"),"arrow",() => showBusinessCard(profile)));
 }
 
 function field(name,title,options = {}) {
