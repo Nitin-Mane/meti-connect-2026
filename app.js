@@ -370,24 +370,16 @@ function cardContacts(profile) {
       href:"mailto:"+encodeURIComponent(publicEmail).replace("%40","@")}
   ].filter(Boolean);
 }
-function contactVCard(profile,contacts,websites) {
+// Business-card QR: prefix, first name, last name, email and phone only.
+function contactVCard(profile,contacts) {
   const escape = value => String(value).replace(/\\/g,"\\\\").replace(/[\r\n]+/g,"\\n").replace(/([,;])/g,"\\$1");
-  const lines = ["BEGIN:VCARD","VERSION:3.0","N:;"+escape(profile.name)+";;"+escape(profile.honorific || "")+";","FN:"+escape(cardName(profile))];
-  if (profile.company) lines.push("ORG:"+escape(profile.company));
-  if (profile.role) lines.push("TITLE:"+escape(profile.role));
+  const first = profile.firstName || profile.name || "";
+  const last = profile.lastName || "";
+  const lines = ["BEGIN:VCARD","VERSION:3.0",
+    "N:"+escape(last)+";"+escape(first)+";;"+escape(profile.honorific || "")+";","FN:"+escape(cardName(profile))];
   for (const contact of contacts) {
-    const property = contact.icon === "phone" ? "TEL;TYPE=VOICE" : "EMAIL;TYPE=INTERNET";
+    const property = contact.icon === "phone" ? "TEL;TYPE=CELL" : "EMAIL;TYPE=INTERNET";
     lines.push(property+":"+escape(contact.value));
-  }
-  const notes = [];
-  if (profile.japaneseName) notes.push(t("japaneseName")+": "+profile.japaneseName);
-  if (profile.country) notes.push(t("country")+": "+region(profile.country));
-  if (notes.length) lines.push("NOTE:"+escape(notes.join("\n")));
-  let linkLength = 0;
-  for (const website of new Set(websites.filter(Boolean))) {
-    if (linkLength + website.length > 250) continue;
-    lines.push("URL:"+escape(website));
-    linkLength += website.length;
   }
   return [...lines,"END:VCARD",""].map(foldContactLine).join("\r\n");
 }
@@ -442,15 +434,13 @@ function showBusinessCard(profile) {
   const scan = el("figure","","business-scan");
   const contacts = cardContacts(profile);
   try {
-    const websites = [safeLink(profile.companyWebsite),...publicSocials(profile).map(contact => contact.url)];
-    scan.append(qrImage(contactVCard(profile,contacts,websites),t("qr")),el("figcaption",t("qrHint"),"hint"));
+    scan.append(qrImage(contactVCard(profile,contacts),t("qr")),el("figcaption",t("qrHint"),"hint"));
   } catch {
     scan.append(el("figcaption",t("qrError"),"hint"));
   }
   const card = el("article","","business-card");
   const details = el("div","","business-copy");
-  details.append(el("span","METI CONNECT 2026","eyebrow section-label"),el("h3",cardName(profile)),japaneseName(profile),
-    el("p",profile.role,"hint"),companyLine(profile),countryLine(profile));
+  details.append(el("span","METI CONNECT 2026","eyebrow section-label"),el("h3",cardName(profile)));
   for (const contact of contacts) {
     const link = el("a","","business-contact");
     link.href = contact.href;

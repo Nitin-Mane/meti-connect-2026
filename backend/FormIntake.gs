@@ -43,10 +43,10 @@ const YEARBOOK_FORM_FIELDS = [
   {title:"PDF yearbook publication consent",type:"consent",help:"I agree to inclusion of my portrait and quote in the organizer's PDF yearbook."}
 ];
 const PUBLIC_CONTACT_FIELDS = [
-  {title:"Public business-card email",type:"email",help:"Optional. This address will appear on your public business card and its contact QR after approval. Leave blank to keep it private."},
-  {title:"Public business-card phone",help:"Optional. Enter an international number with + and the country code. This number will appear on your public business card and its contact QR after approval. Leave blank to keep it private."},
   {title:"Public WhatsApp link",help:"Optional. Enter a WhatsApp link or an international WhatsApp number with + and the country code. Share only a number or link you want to publish."}
 ];
+const YEARBOOK_PHONE_TITLES = ["Phone number","Phone number with country code","WhatsApp Number","Mobile number","Contact number","Phone"];
+const YEARBOOK_EMAIL_TITLES = ["Email ID","Email address","Email","E-mail","Email Id"];
 const SOCIAL_PROFILES = {
   instagram:{titles:["Instagram URL","Instagram link","Instagram ID","Instagram"],domains:["instagram.com"],prefix:"https://www.instagram.com/",handle:/^[a-z\d_.]{1,30}$/i},
   linkedin:{titles:["LinkedIn URL","LinkedIn link","LinkedIn ID","LinkedIn"],domains:["linkedin.com","lnkd.in"],prefix:"https://www.linkedin.com/in/",handle:/^[a-z\d-]{3,100}$/i},
@@ -87,9 +87,17 @@ function configureMETIPublicContacts() {
     .flatMap(([,platform]) => platform.titles.map(fieldKey_)));
   for (const item of form.getItems(FormApp.ItemType.TEXT)) {
     const key = fieldKey_(item.getTitle());
-    if (!socialTitles.has(key) && key !== "publicwhatsapplink") continue;
     const field = item.asTextItem();
-    field.clearValidation().setHelpText(key === "publicwhatsapplink" ? PUBLIC_CONTACT_FIELDS[2].help :
+    if (YEARBOOK_PHONE_TITLES.some(title => fieldKey_(title) === key)) {
+      field.setHelpText("Enter your phone number with + and the country code. It appears on your business card and its contact QR after organizer approval.");
+      continue;
+    }
+    if (key === "publicbusinesscardemail" || key === "publicbusinesscardphone") {
+      field.setHelpText("Optional alternate contact detail. Leave blank if you are sharing the contact details above.");
+      continue;
+    }
+    if (!socialTitles.has(key) && key !== "publicwhatsapplink") continue;
+    field.clearValidation().setHelpText(key === "publicwhatsapplink" ? PUBLIC_CONTACT_FIELDS[0].help :
       "Optional. Enter your public profile link or username. Share only the account you want displayed on the public yearbook.");
   }
 }
@@ -134,7 +142,7 @@ function syncMETIYearbookSheet_(event) {
   const start = event?.range?.getRow() || 2;
   const count = event?.range?.getNumRows() || tab.getLastRow()-1;
   if (count < 1) return;
-  const emailColumn = headers.findIndex(title => ["email","emailaddress"].includes(fieldKey_(title)));
+  const emailColumn = headers.findIndex(title => YEARBOOK_EMAIL_TITLES.map(fieldKey_).includes(fieldKey_(title)));
   const portraitColumn = headers.findIndex(title => fieldKey_(title) === "passportphoto");
   const values = tab.getRange(start,1,count,columns).getValues();
   const portraits = portraitColumn < 0 ? [] : tab.getRange(start,portraitColumn+1,count,1).getRichTextValues();
@@ -349,8 +357,19 @@ function consentGranted_(value) {
 function publicationLink_(value) {
   return value.length <= 400 && /^https:\/\/[a-z\d][a-z\d.-]+(?::\d+)?(?:[/?#][^\s\\]*)?$/i.test(value) ? value : "";
 }
-function publicPhone_(value) {
-  const phone = value.replace(/[\s().-]/g,"");
+const CALLING_CODES = Object.fromEntries(("AE971 AF93 AM374 AO244 AR54 AT43 AU61 AZ994 BD880 BE32 BH973 BN673 BR55 BT975 BY375 CA1 "+
+  "CH41 CI225 CL56 CM237 CN86 CO57 CZ420 DE49 DK45 DZ213 EG20 ES34 ET251 FI358 FJ679 FR33 GB44 GE995 GH233 GR30 HK852 HU36 "+
+  "ID62 IE353 IL972 IN91 IQ964 IR98 IT39 JO962 JP81 KE254 KG996 KH855 KR82 KW965 KZ7 LA856 LB961 LK94 LY218 MA212 MG261 MM95 "+
+  "MN976 MO853 MU230 MV960 MX52 MY60 MZ258 NG234 NL31 NO47 NP977 NZ64 OM968 PE51 PG675 PH63 PK92 PL48 PT351 QA974 RO40 RU7 "+
+  "RW250 SA966 SD249 SE46 SG65 SN221 SY963 TH66 TJ992 TL670 TM993 TN216 TR90 TW886 TZ255 UA380 UG256 US1 UZ998 VN84 YE967 "+
+  "ZA27 ZM260 ZW263").split(" ").map(entry => [entry.slice(0,2),entry.slice(2)]));
+// Numbers typed without "+" are completed with the intern's country calling code (0178706392 in Malaysia -> +60178706392).
+function publicPhone_(value,country) {
+  let phone = String(value ?? "").replace(/[\s().-]/g,"").replace(/^00(?=[1-9])/,"+");
+  const code = CALLING_CODES[country];
+  if (/^\d+$/.test(phone) && code) {
+    phone = !phone.startsWith("0") && phone.startsWith(code) && phone.length > 10 ? "+"+phone : "+"+code+phone.replace(/^0+/,"");
+  }
   return /^\+[1-9]\d{6,14}$/.test(phone) ? phone : "";
 }
 function socialProfile_(platform,value) {
@@ -382,20 +401,25 @@ function normalizeFormRow_(row) {
   const kind = row.kind;
   let data, files = [];
   if (kind === "yearbook") {
-    const fullName = answer("Full name","Name","Intern name","Name as shown in the yearbook") ||
-      [answer("First Name"),answer("Last Name")].filter(Boolean).join(" ");
-    const suppliedTitle = /^(mr|ms)\.?\s+(?=\S)/i.exec(fullName)?.[0] || "";
-    const title = fieldKey_(answer("Title for your yearbook card","Honorific") || suppliedTitle);
-    const honorific = title === "mr" ? "Mr." : title === "ms" ? "Ms." : "";
+    const firstName = answer("First Name","Given name").slice(0,60);
+    const lastName = answer("Last Name","Surname","Family name").slice(0,60);
+    const fullName = [firstName,lastName].filter(Boolean).join(" ") ||
+      answer("Full name","Name","Intern name","Name as shown in the yearbook");
+    const suppliedTitle = /^(mr|ms|mrs|miss|dr)\.?\s+(?=\S)/i.exec(fullName)?.[0] || "";
+    const title = fieldKey_(answer("Prefix","Title for your yearbook card","Honorific","Title") || suppliedTitle);
+    const honorific = {mr:"Mr.",ms:"Ms.",mrs:"Mrs.",miss:"Miss",dr:"Dr."}[title] || "";
     const name = fullName.slice(suppliedTitle.length);
     const countryAnswer = fieldKey_(answer("Country or region","Country","Nationality","Country of origin"));
-    const aliases = {vietnam:"VN",vietname:"VN",thailand:"TH",southkorea:"KR",republicofkorea:"KR",laos:"LA",taiwan:"TW",unitedstatesofamerica:"US"};
+    const aliases = {vietnam:"VN",vietname:"VN",thailand:"TH",southkorea:"KR",republicofkorea:"KR",korea:"KR",laos:"LA",laopdr:"LA",
+      taiwan:"TW",unitedstatesofamerica:"US",usa:"US",uk:"GB",kyrgyzrepublic:"KG",kyrgyz:"KG",turkey:"TR",czechrepublic:"CZ",myanmar:"MM",
+      burma:"MM",easttimor:"TL",hongkong:"HK",macau:"MO",russianfederation:"RU",ivorycoast:"CI",bruneidarussalam:"BN",uae:"AE",
+      palestine:"PS",swaziland:"SZ",holland:"NL"};
     const country = COUNTRY_NAMES.find(([code,en,ja]) => [code,en,ja].some(item => fieldKey_(item) === countryAnswer))?.[0] || aliases[countryAnswer] || "";
     const quote = answer("Personal quote","Quote","Message");
-    const publicPhone = publicPhone_(answer("Public business-card phone"));
+    const publicPhone = publicPhone_(answer("Public business-card phone",...YEARBOOK_PHONE_TITLES),country);
     const socials = Object.fromEntries(Object.entries(SOCIAL_PROFILES).map(([platform,definition]) =>
       [platform,socialProfile_(platform,answer(...definition.titles))]));
-    if (!socials.whatsapp && publicPhone && publicPhone === publicPhone_(answer("WhatsApp Number"))) {
+    if (!socials.whatsapp && publicPhone && publicPhone === publicPhone_(answer("WhatsApp Number"),country)) {
       socials.whatsapp = "https://wa.me/"+publicPhone.slice(1);
     }
     files = driveFiles_(answer("White-background portrait link","Passport photo","Profile photo","Portrait","Photo","Portrait upload"));
@@ -405,9 +429,9 @@ function normalizeFormRow_(row) {
     if (!files.length) notes.push("A Drive portrait link or native portrait upload is required.");
     if (!consentGranted_(answer("Website yearbook publication consent","Yearbook publication consent"))) notes.push("Website yearbook publication consent is required.");
     data = {
-      name:name.slice(0,90),honorific,country,quote,japaneseName:answer("Name in Japanese (kana)","Japanese name","Name in Japanese","Katakana","Kana").slice(0,100),
+      name:name.slice(0,90),firstName:firstName || name.slice(0,60),lastName,honorific,country,quote,japaneseName:answer("Name in Japanese (kana)","Japanese name","Name in Japanese","Katakana","Kana").slice(0,100),
       company:"",role:"",companyLogo:"",companyWebsite:"",city:"",prefecture:"",latitude:"",longitude:"",
-      publicEmail:emailInput_(answer("Public business-card email")),
+      publicEmail:emailInput_(answer("Public business-card email",...YEARBOOK_EMAIL_TITLES)) || email,
       publicPhone,...socials
     };
   } else if (kind === "map") {
@@ -475,4 +499,22 @@ function publishedFormPhoto_(content,request) {
     if (bytes.length > 524288) fail_("Photo unavailable.");
     return "data:"+blob.getContentType()+";base64,"+Utilities.base64Encode(bytes);
   } catch { fail_("Photo unavailable."); }
+}
+
+// Run from the Apps Script editor: lists every approved row and why it is (or is not) on the website.
+function checkMETIApprovals() {
+  const db = tabs_();
+  const rows = read_(db,"Form_Intake").filter(row => row.status === "approved");
+  const latest = new Map();
+  for (const row of rows) {
+    const item = normalizeFormRow_(row);
+    if (!item.notes.length) latest.set(item.kind+":"+item.email,row.id);
+  }
+  for (const row of rows) {
+    const item = normalizeFormRow_(row);
+    const who = item.kind+" | "+(item.email || "(no email)")+" | "+([item.data?.honorific,item.data?.name || item.data?.company || item.data?.title].filter(Boolean).join(" ") || "-");
+    const state = item.notes.length ? "HIDDEN: "+item.notes.join(" ") :
+      latest.get(item.kind+":"+item.email) === row.id ? "ON WEBSITE (phone "+(item.data.publicPhone || "none")+")" : "replaced by a newer approved entry";
+    console.log(who+" -> "+state);
+  }
 }

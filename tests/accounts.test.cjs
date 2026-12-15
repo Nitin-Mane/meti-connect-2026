@@ -136,6 +136,23 @@ test("the spreadsheet controls public profiles, pins, stories and photos",()=>{
   assert.equal(profile.linkedin,"https://www.linkedin.com/in/test-intern");
   assert.equal(profile.facebook,"https://www.facebook.com/profile.php?id=12345678");
   assert.equal(expect(call("formPhoto",{id:yearbook})).startsWith("data:image/jpeg;base64,"),true);
+  const yearbookRow = tables.Form_Intake.find(row => row[0] === yearbook);
+  const primaryContactAnswers = JSON.parse(yearbookRow[4]).filter(answer => !answer.title.startsWith("Public business-card"));
+  yearbookRow[4] = JSON.stringify(primaryContactAnswers);
+  const fallbackCard = expect(call("directory")).profiles[0];
+  assert.equal(fallbackCard.publicEmail,email);
+  assert.equal(fallbackCard.publicPhone,"+14155552671");
+  const sheetAnswers = primaryContactAnswers.filter(answer => !["Full name","Title for your yearbook card"].includes(answer.title));
+  sheetAnswers.push({title:"Prefix",value:"Ms."},{title:"First Name",value:"Ada"},{title:"Last Name",value:"Lovelace"},
+    {title:"Email ID",value:"Ada@Example.com"},{title:"Phone number",value:"7395997034"});
+  yearbookRow[4] = JSON.stringify(sheetAnswers);
+  const card = expect(call("directory")).profiles[0];
+  assert.equal(card.honorific,"Ms.");
+  assert.equal(card.firstName,"Ada");
+  assert.equal(card.lastName,"Lovelace");
+  assert.equal(card.name,"Ada Lovelace");
+  assert.equal(card.publicEmail,"ada@example.com");
+  assert.equal(card.publicPhone,"+917395997034");
   const mapRow = tables.Form_Intake.find(row => row[0] === map);
   mapRow[5] = "reviewed";
   assert.equal(expect(call("directory")).profiles[0].prefecture,"");
