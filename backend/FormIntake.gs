@@ -644,14 +644,17 @@ function publishedFormPhoto_(content,request) {
     const file = DriveApp.getFileById(id);
     const fileType = file.getMimeType();
     if (file.isTrashed() || !PHOTO_MIME_TYPES.includes(fileType)) fail_("Photo unavailable.");
-    const thumbnail = file.getThumbnail();
-    if (thumbnail && PHOTO_MIME_TYPES.includes(thumbnail.getContentType())) {
-      const bytes = thumbnail.getBytes();
-      if (bytes.length && bytes.length <= 524288) {
-        return "data:"+thumbnail.getContentType()+";base64,"+Utilities.base64Encode(bytes);
+    try {
+      const thumbnail = file.getThumbnail();
+      if (thumbnail && PHOTO_MIME_TYPES.includes(thumbnail.getContentType())) {
+        const bytes = thumbnail.getBytes();
+        if (bytes.length && bytes.length <= 524288) {
+          return "data:"+thumbnail.getContentType()+";base64,"+Utilities.base64Encode(bytes);
+        }
       }
-    }
-    const limit = 3 * 1024 * 1024;
+    } catch { /* Fall back to the original if Drive cannot provide a thumbnail. */ }
+    const isAdventure = content.adventures.some(story => story.id === request.id);
+    const limit = (isAdventure ? 5 : 3) * 1024 * 1024;
     if (file.getSize() <= limit) {
       const bytes = file.getBlob().getBytes();
       if (bytes.length && bytes.length <= limit) return "data:"+fileType+";base64,"+Utilities.base64Encode(bytes);
