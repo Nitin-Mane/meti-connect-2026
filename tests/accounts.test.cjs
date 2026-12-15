@@ -90,7 +90,7 @@ test("the spreadsheet controls public profiles, pins, stories and photos",()=>{
   const portrait = "portraitFileId_123";
   const adventurePhoto = "adventureFileId_123";
   const bytes = Buffer.from([255,216,255,217]);
-  drive.set(portrait,bytes);
+  drive.set(portrait,Buffer.alloc(1970712));
   drive.set(adventurePhoto,bytes);
   function add(kind,values,status) {
     const id = crypto.createHash("sha256").update(kind).digest("hex");
@@ -100,7 +100,7 @@ test("the spreadsheet controls public profiles, pins, stories and photos",()=>{
   }
   const yearbook = add("yearbook",{
     "Full name":"Mr. Test Intern","Title for your yearbook card":"Mr.","Name in Japanese (kana)":"テスト インターン",
-    "Country or region":"India","Personal quote":"A quote",
+    "Country or region":"India","Personal quote":"",
     "White-background portrait link":"https://drive.google.com/file/d/"+portrait+"/view",
     "Website yearbook publication consent":"I agree","Public business-card email":"public@example.com",
     "Public business-card phone":"+81 (90) 1234-5678","WhatsApp Number":"+14155552671",
@@ -129,6 +129,7 @@ test("the spreadsheet controls public profiles, pins, stories and photos",()=>{
   assert.equal(profile.japaneseName,"テスト インターン");
   assert.equal(profile.prefecture,"13");
   assert.equal(profile.country,"IN");
+  assert.equal(profile.quote,"");
   assert.equal(profile.email,undefined);
   assert.equal(profile.fileId,undefined);
   assert.equal(profile.publicEmail,"public@example.com");

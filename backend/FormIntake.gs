@@ -34,7 +34,7 @@ const YEARBOOK_FORM_FIELDS = [
   {title:"Name in Japanese (kana)",aliases:["name in japanese","japanese name","katakana","kana"],required:true},
   {title:"Country or region",aliases:["country","nationality","country of origin"],required:true},
   {title:"White-background portrait link",aliases:["portrait","photo","passport photo","profile photo"],type:"url",required:true,help:"Use a Drive link for a white-background headshot and share it with the organizer. Upload a portrait only."},
-  {title:"Personal quote",aliases:["quote","personal quote","message"],required:true,limit:100},
+  {title:"Personal quote",aliases:["quote","personal quote","message"],limit:100},
   {title:"LinkedIn URL",aliases:["linkedin","linkedin url"],type:"url"},
   {title:"Instagram URL",aliases:["instagram","instagram url"],type:"url"},
   {title:"Facebook URL",aliases:["facebook","facebook url"],type:"url"},
@@ -78,6 +78,9 @@ function configureMETIPublicContacts() {
   const owner = emailInput_(Session.getEffectiveUser().getEmail());
   if (!owner || emailInput_(Session.getActiveUser().getEmail()) !== owner) fail_("Run setup from the script owner account.");
   const form = FormApp.openById(METI_YEARBOOK_FORM_ID);
+  const quote = form.getItems().find(item => ["personalquote","quote"].includes(fieldKey_(item.getTitle())));
+  if (quote?.getType() === FormApp.ItemType.TEXT) quote.asTextItem().setRequired(false);
+  if (quote?.getType() === FormApp.ItemType.PARAGRAPH_TEXT) quote.asParagraphTextItem().setRequired(false);
   const consent = form.getItems(FormApp.ItemType.CHECKBOX)
     .find(item => ["websiteyearbookpublicationconsent","yearbookpublicationconsent"].includes(fieldKey_(item.getTitle())))?.asCheckboxItem();
   if (consent) {
@@ -446,7 +449,7 @@ function normalizeFormRow_(row) {
     files = driveFiles_(answer("White-background portrait link","Passport photo","Profile photo","Portrait","Photo","Portrait upload"));
     if (!email) notes.push("Use the same email address as the internship placement form.");
     if (!name || !country) notes.push("Enter a name and a recognized country or region.");
-    if (!quote || Array.from(quote).length > 100) notes.push("A personal quote of up to 100 characters is required.");
+    if (Array.from(quote).length > 100) notes.push("Keep the optional personal quote to 100 characters or fewer.");
     if (!files.length) notes.push("A Drive portrait link or native portrait upload is required.");
     if (!publicationChoices.some(consentGranted_)) notes.push("Website yearbook publication consent is required.");
     data = {
@@ -529,12 +532,22 @@ function publishedFormPhoto_(content,request) {
   if (!id) fail_("Photo unavailable.");
   try {
     const file = DriveApp.getFileById(id);
-    if (file.isTrashed() || !["image/jpeg","image/png","image/webp"].includes(file.getMimeType())) fail_("Photo unavailable.");
-    const blob = file.getThumbnail() || (file.getSize() <= 524288 ? file.getBlob() : null);
-    if (!blob || !["image/jpeg","image/png","image/webp"].includes(blob.getContentType())) fail_("Photo unavailable.");
-    const bytes = blob.getBytes();
-    if (bytes.length > 524288) fail_("Photo unavailable.");
-    return "data:"+blob.getContentType()+";base64,"+Utilities.base64Encode(bytes);
+    const imageTypes = ["image/jpeg","image/png","image/webp"];
+    const fileType = file.getMimeType();
+    if (file.isTrashed() || !imageTypes.includes(fileType)) fail_("Photo unavailable.");
+    const thumbnail = file.getThumbnail();
+    if (thumbnail && imageTypes.includes(thumbnail.getContentType())) {
+      const bytes = thumbnail.getBytes();
+      if (bytes.length && bytes.length <= 524288) {
+        return "data:"+thumbnail.getContentType()+";base64,"+Utilities.base64Encode(bytes);
+      }
+    }
+    const limit = 3 * 1024 * 1024;
+    if (file.getSize() <= limit) {
+      const bytes = file.getBlob().getBytes();
+      if (bytes.length && bytes.length <= limit) return "data:"+fileType+";base64,"+Utilities.base64Encode(bytes);
+    }
+    fail_("Photo unavailable.");
   } catch { fail_("Photo unavailable."); }
 }
 
