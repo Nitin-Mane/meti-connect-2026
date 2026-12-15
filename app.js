@@ -81,6 +81,7 @@ const words = {
   japaneseName:["Name in Japanese (kana)","日本語表記（かな）"],companyLogo:["Public company logo image URL","企業ロゴ画像の公開URL"],
   businessCard:["Business card","名刺"],socialMedia:["Social media","SNS"],
   cardPhone:["Phone","電話"],cardEmail:["Email","メール"],
+  openSocial:["Open profile","プロフィールを開く"],socialQrError:["This QR code couldn’t be generated.","QRコードを作成できませんでした。"],
   scanSocial:["Scan to open this social profile.","スキャンしてSNSを開く。"],placements:["Intern placements","参加者の研修先"],
   zoomIn:["Zoom in","拡大"],zoomOut:["Zoom out","縮小"],fitMap:["Fit Japan","日本全体を表示"],okinawa:["Okinawa","沖縄"],
   allCities:["All cities","すべての都市"],pausePhotos:["Pause featured photos","写真の切り替えを停止"],playPhotos:["Play featured photos","写真の切り替えを再生"],
@@ -223,6 +224,7 @@ function render() {
     $(".card-company",card).append(companyLine(profile));
     $(".card-country",card).append(countryLine(profile));
     $(".card-link",card).addEventListener("click",() => openProfile(profile));
+    appendPersonalQuote($(".card",card),profile.quote);
     icons(card);
     showPortrait($(".portrait",card),profile);
     $("#cards").append(card);
@@ -409,6 +411,14 @@ let profileEffect = 0;
 function motion(node) {
   node.classList.add(["cv-slide","cv-flip","cv-lift"][profileEffect++%3]);
 }
+function appendPersonalQuote(container,text) {
+  if (!text) return;
+  const quote = el("blockquote","","personal-quote");
+  const mark = el("span","“","quote-mark");
+  mark.setAttribute("aria-hidden","true");
+  quote.append(mark,el("p",text));
+  container.append(quote);
+}
 function showBusinessCard(profile) {
   openDialog(t("businessCard"));
   const wrap = el("div","","business-stage");
@@ -436,6 +446,7 @@ function showBusinessCard(profile) {
   wrap.append(card);
   motion(card);
   body.append(wrap);
+  appendPersonalQuote(body,profile.quote);
   dialog.scrollTop = 0;
   $("#dialog-title").focus({preventScroll:true});
 }
@@ -445,9 +456,12 @@ function socialPanel(links) {
   wrapper.append(el("h3",t("socialMedia")));
   const tabs = el("div","","social-icons");
   const panel = el("div","","social-qr");
+  panel.id = "profile-social-qr";
+  panel.setAttribute("aria-live","polite");
   function select(contact,control) {
     [...tabs.children].forEach(item => item.setAttribute("aria-pressed",String(item === control)));
-    const anchor = el("a",contact.title+" ↗","button secondary");
+    const anchor = el("a",t("openSocial")+" ↗","button secondary");
+    anchor.setAttribute("aria-label",t("openSocial")+" · "+contact.title);
     anchor.href = contact.url;
     anchor.target = "_blank";
     anchor.rel = "noopener noreferrer";
@@ -455,7 +469,7 @@ function socialPanel(links) {
     meta.append(el("p",contact.title),el("p",t("scanSocial"),"hint"),anchor);
     panel.replaceChildren(meta);
     try { panel.prepend(qrImage(contact.url,contact.title+" QR")); }
-    catch { panel.prepend(el("p",t("qrError"),"hint")); }
+    catch { panel.prepend(el("p",t("socialQrError"),"hint")); }
   }
   for (const contact of links) {
     const tab = button("",() => select(contact,tab));
@@ -463,6 +477,7 @@ function socialPanel(links) {
     tab.dataset.platform = contact.key;
     tab.title = contact.title;
     tab.setAttribute("aria-label",contact.title);
+    tab.setAttribute("aria-controls",panel.id);
     tab.append(iconNode(contact.key));
     icons(tab);
     tabs.append(tab);
@@ -476,7 +491,6 @@ function openProfile(profile) {
   const detail = el("div","","profile-detail");
   const meta = el("div","","profile-meta");
   meta.append(japaneseName(profile),el("p",profile.role),companyLine(profile),countryLine(profile));
-  if (profile.quote) meta.append(el("blockquote",profile.quote));
   const website = safeLink(profile.companyWebsite);
   if (website) {
     const link = el("a",t("companyWebsite")+" ?","hint");
@@ -484,7 +498,9 @@ function openProfile(profile) {
     meta.append(link);
   }
   detail.append(portraitBox(profile),meta);
-  body.append(detail,socialPanel(publicSocials(profile)),profileNav(t("businessCard"),"arrow",() => showBusinessCard(profile)));
+  body.append(detail);
+  appendPersonalQuote(body,profile.quote);
+  body.append(socialPanel(publicSocials(profile)),profileNav(t("businessCard"),"arrow",() => showBusinessCard(profile)));
 }
 
 function field(name,title,options = {}) {

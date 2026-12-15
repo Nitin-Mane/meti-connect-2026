@@ -103,7 +103,8 @@ test("the spreadsheet controls public profiles, pins, stories and photos",()=>{
     "White-background portrait link":"https://drive.google.com/file/d/"+portrait+"/view",
     "Website yearbook publication consent":"I agree","Public business-card email":"public@example.com",
     "Public business-card phone":"+81 (90) 1234-5678","WhatsApp Number":"+14155552671",
-    "Instagram ID":"@test.intern","Tik Tok link":"https://www.tiktok.com/@testintern","LINE ID":"test-intern"
+    "Instagram ID":"@test.intern","Tik Tok link":"www.tiktok.com/@testintern","LINE ID":"test-intern",
+    "LinkedIn link":"@test-intern","Facebook link":"12345678"
   },"pending");
   const map = add("map",{
     "Host company name":"Test Company","Internship position or department":"Design","Host prefecture":"Tokyo",
@@ -129,6 +130,8 @@ test("the spreadsheet controls public profiles, pins, stories and photos",()=>{
   assert.equal(profile.instagram,"https://www.instagram.com/test.intern");
   assert.equal(profile.tiktok,"https://www.tiktok.com/@testintern");
   assert.equal(profile.line,"https://line.me/R/ti/p/~test-intern");
+  assert.equal(profile.linkedin,"https://www.linkedin.com/in/test-intern");
+  assert.equal(profile.facebook,"https://www.facebook.com/profile.php?id=12345678");
   assert.equal(expect(call("formPhoto",{id:yearbook})).startsWith("data:image/jpeg;base64,"),true);
   const mapRow = tables.Form_Intake.find(row => row[0] === map);
   mapRow[5] = "reviewed";

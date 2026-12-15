@@ -44,8 +44,16 @@ const YEARBOOK_FORM_FIELDS = [
 const PUBLIC_CONTACT_FIELDS = [
   {title:"Public business-card email",type:"email",help:"Optional. This address will appear on your public business card and its contact QR after approval. Leave blank to keep it private."},
   {title:"Public business-card phone",help:"Optional. Enter an international number with + and the country code. This number will appear on your public business card and its contact QR after approval. Leave blank to keep it private."},
-  {title:"Public WhatsApp link",type:"url",help:"Optional. Enter a WhatsApp link you want to share on the public yearbook after approval."}
+  {title:"Public WhatsApp link",help:"Optional. Enter a WhatsApp link or an international WhatsApp number with + and the country code. Share only a number or link you want to publish."}
 ];
+const SOCIAL_PROFILES = {
+  instagram:{titles:["Instagram URL","Instagram link","Instagram ID","Instagram"],domains:["instagram.com"],prefix:"https://www.instagram.com/",handle:/^[a-z\d_.]{1,30}$/i},
+  linkedin:{titles:["LinkedIn URL","LinkedIn link","LinkedIn ID","LinkedIn"],domains:["linkedin.com","lnkd.in"],prefix:"https://www.linkedin.com/in/",handle:/^[a-z\d-]{3,100}$/i},
+  facebook:{titles:["Facebook URL","Facebook link","Facebook ID","Facebook"],domains:["facebook.com","fb.com","fb.me"],prefix:"https://www.facebook.com/",handle:/^[a-z\d.]{1,50}$/i},
+  line:{titles:["LINE URL","LINE link","LINE ID","LINE"],domains:["line.me","lin.ee"],prefix:"https://line.me/R/ti/p/~",handle:/^[a-z\d_.-]{1,30}$/i},
+  tiktok:{titles:["TikTok URL","Tik Tok link","TikTok ID","TikTok"],domains:["tiktok.com"],prefix:"https://www.tiktok.com/@",handle:/^[a-z\d_.]{2,24}$/i},
+  whatsapp:{titles:["Public WhatsApp link","WhatsApp URL","WhatsApp link","WhatsApp"],domains:["whatsapp.com","wa.me"]}
+};
 
 function initializeMETIProduction() {
   const owner = emailInput_(Session.getEffectiveUser().getEmail());
@@ -70,6 +78,15 @@ function configureMETIPublicContacts() {
   const titles = new Set(form.getItems().map(item => fieldKey_(item.getTitle())));
   for (const field of PUBLIC_CONTACT_FIELDS) {
     if (!titles.has(fieldKey_(field.title))) addMETIFormItem_(form,field);
+  }
+  const socialTitles = new Set(Object.entries(SOCIAL_PROFILES).filter(([key]) => key !== "whatsapp")
+    .flatMap(([,platform]) => platform.titles.map(fieldKey_)));
+  for (const item of form.getItems(FormApp.ItemType.TEXT)) {
+    const key = fieldKey_(item.getTitle());
+    if (!socialTitles.has(key) && key !== "publicwhatsapplink") continue;
+    const field = item.asTextItem();
+    field.clearValidation().setHelpText(key === "publicwhatsapplink" ? PUBLIC_CONTACT_FIELDS[2].help :
+      "Optional. Enter your public profile link or username. Share only the account you want displayed on the public yearbook.");
   }
 }
 
@@ -332,11 +349,21 @@ function publicPhone_(value) {
   const phone = value.replace(/[\s().-]/g,"");
   return /^\+[1-9]\d{6,14}$/.test(phone) ? phone : "";
 }
-function socialProfile_(value,urlPattern,handlePattern) {
-  const url = publicationLink_(value);
-  if (url) return url;
+function socialProfile_(platform,value) {
+  const {domains,prefix,handle:validHandle} = SOCIAL_PROFILES[platform];
+  const address = value.replace(/^https?:\/\//i,"");
+  const host = /^([a-z\d.-]+)(?=[/?#]|$)/i.exec(address)?.[1]?.toLowerCase();
+  if (host && domains.some(domain => host === domain || host.endsWith("."+domain))) {
+    return publicationLink_("https://"+address);
+  }
+  if (platform === "whatsapp") {
+    const phone = publicPhone_(value);
+    return phone ? "https://wa.me/"+phone.slice(1) : "";
+  }
   const handle = value.replace(/^@/,"");
-  return handlePattern.test(handle) ? urlPattern+encodeURIComponent(handle) : "";
+  if (!validHandle.test(handle)) return "";
+  if (platform === "facebook" && /^\d+$/.test(handle)) return "https://www.facebook.com/profile.php?id="+handle;
+  return prefix+encodeURIComponent(handle);
 }
 function driveFiles_(value) {
   const ids = value.split(/[\s,]+/).map(url =>
@@ -358,7 +385,11 @@ function normalizeFormRow_(row) {
     const country = COUNTRY_NAMES.find(([code,en,ja]) => [code,en,ja].some(item => fieldKey_(item) === countryAnswer))?.[0] || aliases[countryAnswer] || "";
     const quote = answer("Personal quote","Quote","Message");
     const publicPhone = publicPhone_(answer("Public business-card phone"));
-    const whatsappPhone = publicPhone_(answer("WhatsApp Number"));
+    const socials = Object.fromEntries(Object.entries(SOCIAL_PROFILES).map(([platform,definition]) =>
+      [platform,socialProfile_(platform,answer(...definition.titles))]));
+    if (!socials.whatsapp && publicPhone && publicPhone === publicPhone_(answer("WhatsApp Number"))) {
+      socials.whatsapp = "https://wa.me/"+publicPhone.slice(1);
+    }
     files = driveFiles_(answer("White-background portrait link","Passport photo","Profile photo","Portrait","Photo","Portrait upload"));
     if (!email) notes.push("Use the same email address as the internship placement form.");
     if (!name || !country) notes.push("Enter a name and a recognized country or region.");
@@ -369,14 +400,7 @@ function normalizeFormRow_(row) {
       name:name.slice(0,90),country,quote,japaneseName:answer("Name in Japanese (kana)","Japanese name","Name in Japanese","Katakana","Kana").slice(0,100),
       company:"",role:"",companyLogo:"",companyWebsite:"",city:"",prefecture:"",latitude:"",longitude:"",
       publicEmail:emailInput_(answer("Public business-card email")),
-      publicPhone,
-      linkedin:publicationLink_(answer("LinkedIn URL","LinkedIn link","LinkedIn")),
-      facebook:publicationLink_(answer("Facebook URL","Facebook link","Facebook")),
-      whatsapp:publicationLink_(answer("Public WhatsApp link","WhatsApp URL","WhatsApp link","WhatsApp")) ||
-        (publicPhone && publicPhone === whatsappPhone ? "https://wa.me/"+publicPhone.slice(1) : ""),
-      instagram:socialProfile_(answer("Instagram URL","Instagram link","Instagram ID","Instagram"),"https://www.instagram.com/",/^[a-z\d_.]{1,30}$/i),
-      line:socialProfile_(answer("LINE URL","LINE link","LINE ID","LINE"),"https://line.me/R/ti/p/~",/^[a-z\d_.-]{1,30}$/i),
-      tiktok:socialProfile_(answer("TikTok URL","Tik Tok link","TikTok ID","TikTok"),"https://www.tiktok.com/@",/^[a-z\d_.]{2,24}$/i)
+      publicPhone,...socials
     };
   } else if (kind === "map") {
     const company = answer("Host company name","Company name","Host company");
