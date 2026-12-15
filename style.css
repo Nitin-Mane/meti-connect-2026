@@ -221,6 +221,7 @@ form .check{display:flex;gap:8px;align-items:start}
 .card .personal-quote{margin-top:8px;padding:9px 11px;gap:6px}
 .card .personal-quote p{font-size:1rem}
 .card .quote-mark{font-size:2rem}
+.personal-quote .quote-close{margin-inline-start:.14em;font-size:1.45em;line-height:0;vertical-align:-.18em}
 .profile-social{margin:15px 0;display:grid;gap:8px}
 .profile-social:empty{display:none}
 .profile-social h3{font:600 17px var(--serif)}

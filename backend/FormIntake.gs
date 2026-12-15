@@ -27,6 +27,7 @@ const ADVENTURE_FORM_FIELDS = [
   {title:"Adventure publication consent",type:"consent",required:true,help:"I have permission to share these photos and captions for possible publication after organizer review."}
 ];
 const YEARBOOK_FORM_FIELDS = [
+  {title:"Title for your yearbook card",type:"choice",choices:["Mr.","Ms."],help:"Optional. Choose how you want to be addressed on your card."},
   {title:"Full name",aliases:["name","full name","intern name"],required:true},
   {title:"Email address",aliases:["email","email address","e-mail"],type:"email",required:true,help:"Used privately to match your three submissions."},
   {title:"Name in Japanese (kana)",aliases:["name in japanese","japanese name","katakana","kana"],required:true},
@@ -76,8 +77,11 @@ function configureMETIPublicContacts() {
   if (!owner || emailInput_(Session.getActiveUser().getEmail()) !== owner) fail_("Run setup from the script owner account.");
   const form = FormApp.openById(METI_YEARBOOK_FORM_ID);
   const titles = new Set(form.getItems().map(item => fieldKey_(item.getTitle())));
-  for (const field of PUBLIC_CONTACT_FIELDS) {
-    if (!titles.has(fieldKey_(field.title))) addMETIFormItem_(form,field);
+  const identityFields = YEARBOOK_FORM_FIELDS.filter(field => ["Title for your yearbook card","Name in Japanese (kana)"].includes(field.title));
+  for (const field of [...identityFields,...PUBLIC_CONTACT_FIELDS]) {
+    if (![field.title,...(field.aliases || [])].some(title => titles.has(fieldKey_(title)))) {
+      addMETIFormItem_(form,{...field,required:false});
+    }
   }
   const socialTitles = new Set(Object.entries(SOCIAL_PROFILES).filter(([key]) => key !== "whatsapp")
     .flatMap(([,platform]) => platform.titles.map(fieldKey_)));
@@ -378,8 +382,12 @@ function normalizeFormRow_(row) {
   const kind = row.kind;
   let data, files = [];
   if (kind === "yearbook") {
-    const name = answer("Full name","Name","Intern name","Name as shown in the yearbook") ||
+    const fullName = answer("Full name","Name","Intern name","Name as shown in the yearbook") ||
       [answer("First Name"),answer("Last Name")].filter(Boolean).join(" ");
+    const suppliedTitle = /^(mr|ms)\.?\s+(?=\S)/i.exec(fullName)?.[0] || "";
+    const title = fieldKey_(answer("Title for your yearbook card","Honorific") || suppliedTitle);
+    const honorific = title === "mr" ? "Mr." : title === "ms" ? "Ms." : "";
+    const name = fullName.slice(suppliedTitle.length);
     const countryAnswer = fieldKey_(answer("Country or region","Country","Nationality","Country of origin"));
     const aliases = {vietnam:"VN",vietname:"VN",thailand:"TH",southkorea:"KR",republicofkorea:"KR",laos:"LA",taiwan:"TW",unitedstatesofamerica:"US"};
     const country = COUNTRY_NAMES.find(([code,en,ja]) => [code,en,ja].some(item => fieldKey_(item) === countryAnswer))?.[0] || aliases[countryAnswer] || "";
@@ -397,7 +405,7 @@ function normalizeFormRow_(row) {
     if (!files.length) notes.push("A Drive portrait link or native portrait upload is required.");
     if (!consentGranted_(answer("Website yearbook publication consent","Yearbook publication consent"))) notes.push("Website yearbook publication consent is required.");
     data = {
-      name:name.slice(0,90),country,quote,japaneseName:answer("Name in Japanese (kana)","Japanese name","Name in Japanese","Katakana","Kana").slice(0,100),
+      name:name.slice(0,90),honorific,country,quote,japaneseName:answer("Name in Japanese (kana)","Japanese name","Name in Japanese","Katakana","Kana").slice(0,100),
       company:"",role:"",companyLogo:"",companyWebsite:"",city:"",prefecture:"",latitude:"",longitude:"",
       publicEmail:emailInput_(answer("Public business-card email")),
       publicPhone,...socials

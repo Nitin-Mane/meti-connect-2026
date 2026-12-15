@@ -208,14 +208,14 @@ function render() {
   const matches = profiles.filter(profile => {
     const pref = prefectureById.get(profile.prefecture);
     return (!selected || profile.country === selected) &&
-      [profile.name,profile.japaneseName,profile.company,region(profile.country),pref?.name,pref?.ja,profile.city]
+      [cardName(profile),profile.japaneseName,profile.company,region(profile.country),pref?.name,pref?.ja,profile.city]
         .some(value => value?.toLocaleLowerCase().includes(query));
   });
   $("#result").textContent = state === "ready" ? (lang === "ja" ? matches.length+"件のプロフィール" : matches.length+" "+(matches.length === 1 ? "profile" : "profiles")) : t(state === "loading" ? "load" : "failed");
   $("#cards").replaceChildren();
   for (const profile of matches) {
     const card = $("#card").content.cloneNode(true);
-    $("strong",card).textContent = profile.name;
+    $("strong",card).textContent = cardName(profile);
     $(".card-japanese",card).textContent = profile.japaneseName || "";
     $(".card-japanese",card).hidden = !profile.japaneseName;
     $(".card-position",card).textContent = profile.role;
@@ -328,6 +328,9 @@ function countryLine(profile) {
   line.append(el("span",region(profile.country)),flag);
   return line;
 }
+function cardName(profile) {
+  return [profile.honorific,profile.name].filter(Boolean).join(" ");
+}
 function japaneseName(profile) {
   const name = el("p",profile.japaneseName || "","japanese-name");
   name.lang = "ja";
@@ -369,7 +372,7 @@ function cardContacts(profile) {
 }
 function contactVCard(profile,contacts,website) {
   const escape = value => String(value).replace(/\\/g,"\\\\").replace(/[\r\n]+/g,"\\n").replace(/([,;])/g,"\\$1");
-  const lines = ["BEGIN:VCARD","VERSION:3.0","N:;"+escape(profile.name)+";;;","FN:"+escape(profile.name)];
+  const lines = ["BEGIN:VCARD","VERSION:3.0","N:;"+escape(profile.name)+";;"+escape(profile.honorific || "")+";","FN:"+escape(cardName(profile))];
   if (profile.company) lines.push("ORG:"+escape(profile.company));
   if (profile.role) lines.push("TITLE:"+escape(profile.role));
   for (const contact of contacts) {
@@ -412,11 +415,16 @@ function motion(node) {
   node.classList.add(["cv-slide","cv-flip","cv-lift"][profileEffect++%3]);
 }
 function appendPersonalQuote(container,text) {
-  if (!text) return;
+  const words = text?.trim().replace(/^(?:"([\s\S]*)"|“([\s\S]*)”)$/,(_match,straight,curly) => straight ?? curly).trim();
+  if (!words) return;
   const quote = el("blockquote","","personal-quote");
-  const mark = el("span","“","quote-mark");
-  mark.setAttribute("aria-hidden","true");
-  quote.append(mark,el("p",text));
+  const open = el("span","“","quote-mark");
+  const close = el("span","”","quote-mark quote-close");
+  open.setAttribute("aria-hidden","true");
+  close.setAttribute("aria-hidden","true");
+  const content = el("p",words);
+  content.append(close);
+  quote.append(open,content);
   container.append(quote);
 }
 function showBusinessCard(profile) {
@@ -432,7 +440,7 @@ function showBusinessCard(profile) {
   }
   const card = el("article","","business-card");
   const details = el("div","","business-copy");
-  details.append(el("span","METI CONNECT 2026","eyebrow section-label"),el("h3",profile.name),japaneseName(profile),
+  details.append(el("span","METI CONNECT 2026","eyebrow section-label"),el("h3",cardName(profile)),japaneseName(profile),
     el("p",profile.role,"hint"),companyLine(profile),countryLine(profile));
   for (const contact of contacts) {
     const link = el("a","","business-contact");
@@ -487,7 +495,7 @@ function socialPanel(links) {
   return wrapper;
 }
 function openProfile(profile) {
-  openDialog(profile.name);
+  openDialog(cardName(profile));
   const detail = el("div","","profile-detail");
   const meta = el("div","","profile-meta");
   meta.append(japaneseName(profile),el("p",profile.role),companyLine(profile),countryLine(profile));

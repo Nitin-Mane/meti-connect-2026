@@ -99,7 +99,8 @@ test("the spreadsheet controls public profiles, pins, stories and photos",()=>{
     return id;
   }
   const yearbook = add("yearbook",{
-    "Full name":"Test Intern","Country or region":"India","Personal quote":"A quote",
+    "Full name":"Mr. Test Intern","Title for your yearbook card":"Mr.","Name in Japanese (kana)":"テスト インターン",
+    "Country or region":"India","Personal quote":"A quote",
     "White-background portrait link":"https://drive.google.com/file/d/"+portrait+"/view",
     "Website yearbook publication consent":"I agree","Public business-card email":"public@example.com",
     "Public business-card phone":"+81 (90) 1234-5678","WhatsApp Number":"+14155552671",
@@ -120,6 +121,8 @@ test("the spreadsheet controls public profiles, pins, stories and photos",()=>{
   expect(call("adminFormReview",{...admin,intakeId:yearbook,status:"approved"}));
   const profile = expect(call("directory")).profiles[0];
   assert.equal(profile.name,"Test Intern");
+  assert.equal(profile.honorific,"Mr.");
+  assert.equal(profile.japaneseName,"テスト インターン");
   assert.equal(profile.prefecture,"13");
   assert.equal(profile.country,"IN");
   assert.equal(profile.email,undefined);
