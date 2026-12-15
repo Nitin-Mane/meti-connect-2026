@@ -731,6 +731,8 @@ japanMap.addEventListener("wheel",event => {
 
 let activeCity = "";
 let reelCursor = 0;
+let reelAdvancers = [];
+let reelTicks = 0;
 const photoMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 let journalMoves = !photoMotion.matches;
 function allStories() {
@@ -752,27 +754,50 @@ function storyImage(story,index = 0) {
   image.loading = "lazy";
   return image;
 }
-function openStory(story) {
+function storyPhotoSource(story,index) {
+  return story.image ? Promise.resolve(story.image) : publicPhoto(story.id,index,story.updatedAt);
+}
+async function loadStoryPhoto(story,index) {
+  const source = await storyPhotoSource(story,index);
+  if (!source) return null;
+  const image = el("img");
+  image.src = source;
+  try { await image.decode(); } catch { return null; }
+  return image;
+}
+function swapStoryPhoto(frame,photo,offset = 0) {
+  const images = [...frame.querySelectorAll(":scope > img")];
+  const previous = images.pop();
+  images.forEach(image => image.remove());
+  const caption = frame.querySelector(":scope > .reel-caption");
+  if (!previous && !caption) frame.replaceChildren();
+  frame.insertBefore(photo,caption);
+  if (photoMotion.matches || !previous) {
+    previous?.remove();
+    return;
+  }
+  photo.animate([{opacity:0,transform:"translateX("+offset+"px) scale(1.025)"},{opacity:1,transform:"none"}],
+    {duration:260,easing:"cubic-bezier(.2,.7,.3,1)"}).finished.then(() => previous.remove(),() => previous.remove());
+}
+function openStory(story,index = 0,cover) {
   const column = lang === "ja" ? 1 : 0;
   openDialog(story.title[column]);
   const article = el("article","","journal-story");
-  if (story.image || story.hasPhoto) article.append(storySlider(story,column));
-  article.append(storyDetails(story,column,true));
-  const metadata = [story.location,story.prefecture,story.visitDate,story.credit].filter(Boolean);
-  if (metadata.length) article.append(el("p",metadata.join(" / "),"hint"));
+  if (story.image || story.hasPhoto) article.append(storySlider(story,column,index,cover));
   body.append(article);
 }
-function storyDetails(story,column,showByline = false) {
+function storyDetails(story,column) {
   const copy = el("div","","journal-details");
   copy.append(el("p",story.place[column]+" / "+story.topic[column],"eyebrow section-label"));
-  if (showByline && story.byline) copy.append(el("p",storyByline(story),"journal-byline"));
   copy.append(el("p",story.text[column]));
+  const metadata = [story.location,story.prefecture,story.visitDate,story.credit].filter(Boolean);
+  if (metadata.length) copy.append(el("p",metadata.join(" / "),"hint"));
   return copy;
 }
 function storyByline(story) {
   return t("storyBy").replace("{name}",() => story.byline);
 }
-function storySlider(story,column) {
+function storySlider(story,column,start,cover) {
   const count = story.photoCount || 1;
   const slider = el("section","","journal-slider");
   slider.setAttribute("aria-label",t("photoGallery"));
@@ -780,31 +805,30 @@ function storySlider(story,column) {
   const position = el("span","","journal-position");
   position.setAttribute("role","status");
   slider.append(frame);
-  let index = 0;
+  let index = start;
   let requestNumber = 0;
 
-  function showPhoto(step = 0) {
+  async function showPhoto(step = 0,readyPhoto) {
     index = (index + step + count) % count;
     const request = ++requestNumber;
-    position.textContent = (index+1)+" / "+count;
     frame.setAttribute("aria-busy","true");
-    const photo = el("img","","journal-slide");
-    photo.alt = story.title[column]+" · "+position.textContent;
-    photo.style.setProperty("--slide-offset",step < 0 ? "-28px" : step > 0 ? "28px" : "0px");
-    function display(node) {
-      if (request !== requestNumber) return;
-      frame.replaceChildren(node);
-      frame.setAttribute("aria-busy","false");
+    const photo = readyPhoto || await loadStoryPhoto(story,index);
+    if (request !== requestNumber) return;
+    position.textContent = (index+1)+" / "+count;
+    frame.setAttribute("aria-busy","false");
+    if (!photo) {
+      frame.replaceChildren(el("p",t("photoUnavailable"),"hint"));
+      return;
     }
-    const unavailable = () => display(el("p",t("photoUnavailable"),"hint"));
-    photo.addEventListener("load",() => display(photo),{once:true});
-    photo.addEventListener("error",unavailable,{once:true});
-    if (story.image) photo.src = story.image;
-    else publicPhoto(story.id,index,story.updatedAt).then(source => {
-      if (request !== requestNumber) return;
-      if (source) photo.src = source;
-      else unavailable();
-    });
+    photo.className = "journal-slide";
+    photo.loading = "eager";
+    photo.alt = story.title[column]+" · "+position.textContent;
+    swapStoryPhoto(frame,photo,Math.sign(step)*18);
+    if (count > 1 && !story.image) {
+      const direction = Math.sign(step) || 1;
+      void storyPhotoSource(story,(index + direction + count) % count);
+      if (count > 2) void storyPhotoSource(story,(index - direction + count) % count);
+    }
   }
 
   if (count > 1) {
@@ -835,7 +859,7 @@ function storySlider(story,column) {
     },{passive:true});
     icons(controls);
   }
-  showPhoto();
+  void showPhoto(0,cover?.naturalWidth ? cover.cloneNode() : null);
   return slider;
 }
 function updateJournalButton() {
@@ -854,17 +878,51 @@ function renderReel() {
   const start = stories.length ? reelCursor % stories.length : 0;
   const ordered = [...stories.slice(start),...stories.slice(0,start)];
   list.replaceChildren();
+  reelAdvancers = [];
   for (const [i,story] of ordered.slice(0,4).entries()) {
     const feature = el("article","","reel-story");
     const button = el("button","","reel-feature");
     button.type = "button";
     button.style.setProperty("--story-delay",(i*65)+"ms");
-    button.append(storyImage(story));
+    let cover = storyImage(story);
+    let coverIndex = 0;
+    button.append(cover);
     const copy = el("span","","reel-caption");
     copy.append(el("span",story.place[column],"eyebrow"),el("strong",story.title[column]),iconNode("arrow"));
     if (story.byline) copy.append(el("span",storyByline(story),"reel-byline"));
     button.append(copy);
-    button.addEventListener("click",() => openStory(story));
+    button.addEventListener("click",() => openStory(story,coverIndex,cover));
+    if (story.photoCount > 1) {
+      const order = Array.from({length:story.photoCount-1},(_,imageIndex) => imageIndex+1);
+      for (let index=order.length-1;index>0;index--) {
+        const next = Math.floor(Math.random()*(index+1));
+        [order[index],order[next]] = [order[next],order[index]];
+      }
+      order.unshift(0);
+      let cursor = 0;
+      let loading = false;
+      const visible = () => {
+        const bounds = button.getBoundingClientRect();
+        return bounds.bottom > 0 && bounds.top < window.innerHeight;
+      };
+      cover.addEventListener("load",() => {
+        if (journalMoves && button.isConnected && visible()) void storyPhotoSource(story,order[1]);
+      },{once:true});
+      reelAdvancers.push(async () => {
+        if (loading || !visible()) return;
+        loading = true;
+        cursor = (cursor+1)%order.length;
+        const index = order[cursor];
+        const photo = await loadStoryPhoto(story,index);
+        loading = false;
+        if (!photo || !button.isConnected || !journalMoves || dialog.open) return;
+        photo.alt = "";
+        swapStoryPhoto(button,photo);
+        cover = photo;
+        coverIndex = index;
+        void storyPhotoSource(story,order[(cursor+1)%order.length]);
+      });
+    }
     feature.append(button,storyDetails(story,column));
     list.append(feature);
   }
@@ -875,8 +933,9 @@ function renderReel() {
     const view = el("button","","story-media");
     view.type = "button";
     view.setAttribute("aria-label",story.title[column]);
-    view.append(storyImage(story));
-    view.addEventListener("click",() => openStory(story));
+    const cover = storyImage(story);
+    view.append(cover);
+    view.addEventListener("click",() => openStory(story,0,cover));
     const copy = el("div");
     copy.append(el("span",story.place[column]+" / "+story.topic[column],"eyebrow section-label"),el("h3",story.title[column]));
     if (story.byline) copy.append(el("p",storyByline(story),"journal-byline"));
@@ -885,7 +944,7 @@ function renderReel() {
     gallery.append(article);
   }
   gallery.hidden = !gallery.childElementCount;
-  $("#pause-journal").hidden = stories.length <= 4;
+  $("#pause-journal").hidden = !reelAdvancers.length && stories.length <= 4;
 }
 function renderStories() {
   const rail = $("#cities");
@@ -918,8 +977,12 @@ photoMotion.addEventListener("change",event => {
 });
 setInterval(() => {
   if (currentPage() !== "adventures" || !journalMoves || dialog.open || document.hidden ||
-    [$("#reel"),$("#stories")].some(section => section.matches(":hover, :focus-within")) || cityStories().length <= 4) return;
+    [$("#reel"),$("#stories")].some(section => section.matches(":hover, :focus-within"))) return;
   const count = cityStories().length;
+  if (count <= 4 || ++reelTicks%4 !== 0) {
+    reelAdvancers.forEach(advance => void advance());
+    return;
+  }
   reelCursor = (reelCursor+1+Math.floor(Math.random()*Math.min(3,count-1)))%count;
   renderReel();
 },5200);
