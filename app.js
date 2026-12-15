@@ -13,6 +13,9 @@ const svg = {
   whatsapp:'<path d="M4 19l1-4A8 8 0 1 1 9 20zm5-10c0 3 3 6 6 6l1-2-3-1-1 1-2-2 1-1-1-3Z"/>',
   instagram:'<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><path d="M17 7h.01"/>',
   line:'<path d="M4 10a8 7 0 1 1 9 7l-4 3v-4c-3-1-5-3-5-6Z"/><path d="M8 10h.01m4 0h.01m4 0h.01"/>',
+  tiktok:'<path d="M14 3v12a5 5 0 1 1-5-5m5-7a6 6 0 0 0 6 6"/>',
+  phone:'<path d="M8 3H5a2 2 0 0 0-2 2c0 9 7 16 16 16a2 2 0 0 0 2-2v-3l-5-2-2 2a12 12 0 0 1-6-6l2-2z"/>',
+  email:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
   pin:'<path d="M20 9c0 5-8 11-8 11S4 14 4 9a8 8 0 1 1 16 0Z"/><circle cx="12" cy="9" r="2.5"/>',
   play:'<path d="m9 5 12 7-12 7z"/>',
   mountain:'<path d="m2 19 7-11 3 4 3-6 7 13H2Z"/><path d="m11 13 4-2 3 2"/>',
@@ -77,6 +80,7 @@ const words = {
   qr:["Business-card QR","名刺用QRコード"],qrHint:["Scan to add contact","スキャンして連絡先を追加"],qrError:["The business-card QR couldn’t be generated.","名刺のQRコードを作成できませんでした。"],
   japaneseName:["Name in Japanese (kana)","日本語表記（かな）"],companyLogo:["Public company logo image URL","企業ロゴ画像の公開URL"],
   businessCard:["Business card","名刺"],socialMedia:["Social media","SNS"],
+  cardPhone:["Phone","電話"],cardEmail:["Email","メール"],
   scanSocial:["Scan to open this social profile.","スキャンしてSNSを開く。"],placements:["Intern placements","参加者の研修先"],
   zoomIn:["Zoom in","拡大"],zoomOut:["Zoom out","縮小"],fitMap:["Fit Japan","日本全体を表示"],okinawa:["Okinawa","沖縄"],
   allCities:["All cities","すべての都市"],pausePhotos:["Pause featured photos","写真の切り替えを停止"],playPhotos:["Play featured photos","写真の切り替えを再生"],
@@ -89,7 +93,7 @@ const flags = code => code ? String.fromCodePoint(...[...code].map(letter => 127
 const region = code => new Intl.DisplayNames([lang],{type:"region"}).of(code);
 const initials = name => name.trim().split(/\s+/).slice(0,2).map(part => [...part][0]).join("").toUpperCase();
 const regions = "AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW".split(" ");
-const social = {facebook:"Facebook",linkedin:"LinkedIn", whatsapp:"WhatsApp", instagram:"Instagram", line:"LINE"};
+const social = {instagram:"Instagram",linkedin:"LinkedIn",whatsapp:"WhatsApp",line:"LINE",facebook:"Facebook",tiktok:"TikTok"};
 
 let profiles = [];
 let state = demo ? "ready" : "loading";
@@ -353,12 +357,41 @@ function publicSocials(profile) {
     return url ? [{key,title,url}] : [];
   });
 }
-function contactQR(profile,links) {
+function cardContacts(profile) {
+  const {publicPhone,publicEmail} = profile;
+  return [
+    /^\+[1-9]\d{6,14}$/.test(publicPhone || "") && {icon:"phone",label:"cardPhone",value:publicPhone,href:"tel:"+publicPhone},
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(publicEmail || "") && {icon:"email",label:"cardEmail",value:publicEmail,
+      href:"mailto:"+encodeURIComponent(publicEmail).replace("%40","@")}
+  ].filter(Boolean);
+}
+function contactVCard(profile,contacts,website) {
   const escape = value => String(value).replace(/\\/g,"\\\\").replace(/[\r\n]+/g,"\\n").replace(/([,;])/g,"\\$1");
-  const data = ["BEGIN:VCARD","VERSION:3.0","N:;"+escape(profile.name)+";;;","FN:"+escape(profile.name),
-    "ORG:"+escape(profile.company),"TITLE:"+escape(profile.role),
-    ...links.map(item => "URL:"+escape(item.url)),"END:VCARD",""].join("\r\n");
-  return qrImage(data,t("qr"));
+  const lines = ["BEGIN:VCARD","VERSION:3.0","N:;"+escape(profile.name)+";;;","FN:"+escape(profile.name)];
+  if (profile.company) lines.push("ORG:"+escape(profile.company));
+  if (profile.role) lines.push("TITLE:"+escape(profile.role));
+  for (const contact of contacts) {
+    const property = contact.icon === "phone" ? "TEL;TYPE=VOICE" : "EMAIL;TYPE=INTERNET";
+    lines.push(property+":"+escape(contact.value));
+  }
+  if (website && website.length <= 150) lines.push("URL:"+escape(website));
+  return [...lines,"END:VCARD",""].map(foldContactLine).join("\r\n");
+}
+function foldContactLine(line) {
+  const encoder = new TextEncoder();
+  if (encoder.encode(line).length <= 75) return line;
+  let folded = "";
+  let length = 0;
+  for (const character of line) {
+    const bytes = encoder.encode(character).length;
+    if (length + bytes > 75) {
+      folded += "\r\n ";
+      length = 1;
+    }
+    folded += character;
+    length += bytes;
+  }
+  return folded;
 }
 function profileNav(title,icon,action) {
   const control = button("",action);
@@ -380,8 +413,10 @@ function showBusinessCard(profile) {
   openDialog(t("businessCard"));
   const wrap = el("div","","business-stage");
   const scan = el("figure","","business-scan");
+  const contacts = cardContacts(profile);
   try {
-    scan.append(contactQR(profile,publicSocials(profile)),el("figcaption",t("qrHint"),"hint"));
+    const website = safeLink(profile.companyWebsite) || publicSocials(profile)[0]?.url;
+    scan.append(qrImage(contactVCard(profile,contacts,website),t("qr")),el("figcaption",t("qrHint"),"hint"));
   } catch {
     scan.append(el("figcaption",t("qrError"),"hint"));
   }
@@ -389,6 +424,14 @@ function showBusinessCard(profile) {
   const details = el("div","","business-copy");
   details.append(el("span","METI CONNECT 2026","eyebrow section-label"),el("h3",profile.name),japaneseName(profile),
     el("p",profile.role,"hint"),companyLine(profile),countryLine(profile));
+  for (const contact of contacts) {
+    const link = el("a","","business-contact");
+    link.href = contact.href;
+    link.setAttribute("aria-label",t(contact.label)+" "+contact.value);
+    link.append(iconNode(contact.icon),el("span",contact.value));
+    details.append(link);
+  }
+  icons(details);
   card.append(portraitBox(profile),details,scan);
   wrap.append(card);
   motion(card);
@@ -417,6 +460,7 @@ function socialPanel(links) {
   for (const contact of links) {
     const tab = button("",() => select(contact,tab));
     tab.classList.add("social-icon");
+    tab.dataset.platform = contact.key;
     tab.title = contact.title;
     tab.setAttribute("aria-label",contact.title);
     tab.append(iconNode(contact.key));

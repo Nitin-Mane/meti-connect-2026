@@ -41,6 +41,11 @@ const YEARBOOK_FORM_FIELDS = [
   {title:"Website yearbook publication consent",type:"consent",required:true,help:"I agree to publication of the portrait, quote, and social links I supplied after organizer review."},
   {title:"PDF yearbook publication consent",type:"consent",help:"I agree to inclusion of my portrait and quote in the organizer's PDF yearbook."}
 ];
+const PUBLIC_CONTACT_FIELDS = [
+  {title:"Public business-card email",type:"email",help:"Optional. This address will appear on your public business card and its contact QR after approval. Leave blank to keep it private."},
+  {title:"Public business-card phone",help:"Optional. Enter an international number with + and the country code. This number will appear on your public business card and its contact QR after approval. Leave blank to keep it private."},
+  {title:"Public WhatsApp link",type:"url",help:"Optional. Enter a WhatsApp link you want to share on the public yearbook after approval."}
+];
 
 function initializeMETIProduction() {
   const owner = emailInput_(Session.getEffectiveUser().getEmail());
@@ -56,6 +61,16 @@ function connectMETIParticipantForms() {
     addMETIFormItem_(yearbook,{...consent,required:false});
   }
   setupMETIForms_();
+}
+
+function configureMETIPublicContacts() {
+  const owner = emailInput_(Session.getEffectiveUser().getEmail());
+  if (!owner || emailInput_(Session.getActiveUser().getEmail()) !== owner) fail_("Run setup from the script owner account.");
+  const form = FormApp.openById(METI_YEARBOOK_FORM_ID);
+  const titles = new Set(form.getItems().map(item => fieldKey_(item.getTitle())));
+  for (const field of PUBLIC_CONTACT_FIELDS) {
+    if (!titles.has(fieldKey_(field.title))) addMETIFormItem_(form,field);
+  }
 }
 
 function initializeMETIProduction_() {
@@ -313,6 +328,16 @@ function consentGranted_(value) {
 function publicationLink_(value) {
   return value.length <= 400 && /^https:\/\/[a-z\d][a-z\d.-]+(?::\d+)?(?:[/?#][^\s\\]*)?$/i.test(value) ? value : "";
 }
+function publicPhone_(value) {
+  const phone = value.replace(/[\s().-]/g,"");
+  return /^\+[1-9]\d{6,14}$/.test(phone) ? phone : "";
+}
+function socialProfile_(value,urlPattern,handlePattern) {
+  const url = publicationLink_(value);
+  if (url) return url;
+  const handle = value.replace(/^@/,"");
+  return handlePattern.test(handle) ? urlPattern+encodeURIComponent(handle) : "";
+}
 function driveFiles_(value) {
   const ids = value.split(/[\s,]+/).map(url =>
     /^https:\/\/drive\.google\.com\/(?:file\/d\/([\w-]{10,})(?:[/?#]|$)|open\?id=([\w-]{10,})(?:[&#]|$))/i.exec(url))
@@ -332,6 +357,8 @@ function normalizeFormRow_(row) {
     const aliases = {vietnam:"VN",vietname:"VN",thailand:"TH",southkorea:"KR",republicofkorea:"KR",laos:"LA",taiwan:"TW",unitedstatesofamerica:"US"};
     const country = COUNTRY_NAMES.find(([code,en,ja]) => [code,en,ja].some(item => fieldKey_(item) === countryAnswer))?.[0] || aliases[countryAnswer] || "";
     const quote = answer("Personal quote","Quote","Message");
+    const publicPhone = publicPhone_(answer("Public business-card phone"));
+    const whatsappPhone = publicPhone_(answer("WhatsApp Number"));
     files = driveFiles_(answer("White-background portrait link","Passport photo","Profile photo","Portrait","Photo","Portrait upload"));
     if (!email) notes.push("Use the same email address as the internship placement form.");
     if (!name || !country) notes.push("Enter a name and a recognized country or region.");
@@ -341,8 +368,15 @@ function normalizeFormRow_(row) {
     data = {
       name:name.slice(0,90),country,quote,japaneseName:answer("Name in Japanese (kana)","Japanese name","Name in Japanese","Katakana","Kana").slice(0,100),
       company:"",role:"",companyLogo:"",companyWebsite:"",city:"",prefecture:"",latitude:"",longitude:"",
-      ...Object.fromEntries(["linkedin","instagram","facebook","whatsapp","line"].map(platform =>
-        [platform,publicationLink_(answer(platform+" URL",platform+" link",platform))]))
+      publicEmail:emailInput_(answer("Public business-card email")),
+      publicPhone,
+      linkedin:publicationLink_(answer("LinkedIn URL","LinkedIn link","LinkedIn")),
+      facebook:publicationLink_(answer("Facebook URL","Facebook link","Facebook")),
+      whatsapp:publicationLink_(answer("Public WhatsApp link","WhatsApp URL","WhatsApp link","WhatsApp")) ||
+        (publicPhone && publicPhone === whatsappPhone ? "https://wa.me/"+publicPhone.slice(1) : ""),
+      instagram:socialProfile_(answer("Instagram URL","Instagram link","Instagram ID","Instagram"),"https://www.instagram.com/",/^[a-z\d_.]{1,30}$/i),
+      line:socialProfile_(answer("LINE URL","LINE link","LINE ID","LINE"),"https://line.me/R/ti/p/~",/^[a-z\d_.-]{1,30}$/i),
+      tiktok:socialProfile_(answer("TikTok URL","Tik Tok link","TikTok ID","TikTok"),"https://www.tiktok.com/@",/^[a-z\d_.]{2,24}$/i)
     };
   } else if (kind === "map") {
     const company = answer("Host company name","Company name","Host company");

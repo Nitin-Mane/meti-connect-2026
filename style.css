@@ -221,6 +221,10 @@ form .check{display:flex;gap:8px;align-items:start}
 .profile-social h3{font:600 17px var(--serif)}
 .social-icons{display:flex;gap:6px;flex-wrap:wrap}
 .social-icon{min-height:37px;width:42px;padding:0}
+.social-icon[data-platform=instagram]{color:#f795c9}
+.social-icon[data-platform=linkedin],.social-icon[data-platform=facebook]{color:#9dc6ff}
+.social-icon[data-platform=whatsapp],.social-icon[data-platform=line]{color:#8de4a4}
+.social-icon[data-platform=tiktok]{color:#8ce9e8}
 .social-qr{display:flex;gap:12px;align-items:center;padding:10px;border:1px solid var(--line);border-radius:8px}
 .social-qr img{display:block;max-width:100%;width:106px;height:106px;border-radius:6px;background:white;object-fit:contain;flex:none}
 .social-qr .button{min-height:33px;padding:7px 10px;margin-top:4px}
@@ -235,6 +239,8 @@ form .check{display:flex;gap:8px;align-items:start}
 .business-copy{display:grid;gap:5px;align-content:center;min-width:0}
 .business-copy h3{font:600 clamp(18px,5vw,28px)/1.13 var(--serif);overflow-wrap:anywhere}
 .business-copy .identity-line{color:var(--ink)}
+.business-contact{display:flex;align-items:center;gap:6px;color:inherit;font-size:.84rem;overflow-wrap:anywhere}
+.business-contact .icon{width:16px;height:16px}
 @keyframes cv-slide{from{opacity:0;transform:translateX(23px)}}
 @keyframes cv-flip{from{opacity:.25;transform:rotateY(-26deg) translateX(12px)}}
 @keyframes cv-lift{from{opacity:0;transform:translateY(14px) scale(.975)}}
