@@ -85,6 +85,8 @@ const words = {
   scanSocial:["Scan to open this social profile.","スキャンしてSNSを開く。"],placements:["Intern placements","参加者の研修先"],
   zoomIn:["Zoom in","拡大"],zoomOut:["Zoom out","縮小"],fitMap:["Fit Japan","日本全体を表示"],okinawa:["Okinawa","沖縄"],
   allCities:["All cities","すべての都市"],pausePhotos:["Pause featured photos","写真の切り替えを停止"],playPhotos:["Play featured photos","写真の切り替えを再生"],
+  photoGallery:["Story photos","思い出の写真"],previousPhoto:["Previous photo","前の写真"],nextPhoto:["Next photo","次の写真"],
+  photoUnavailable:["This photo could not load.","写真を読み込めませんでした。"],
   close:["Close","閉じる"]
 };
 Object.assign(words,accountWords);
@@ -753,12 +755,82 @@ function openStory(story) {
   const column = lang === "ja" ? 1 : 0;
   openDialog(story.title[column]);
   const article = el("article","","journal-story");
-  const photos = el("div","","journal-photos");
-  for (let i=0;i<(story.photoCount || 1);i++) photos.append(storyImage(story,i));
-  article.append(photos,el("span",story.place[column]+" / "+story.topic[column],"eyebrow section-label"),el("p",story.text[column]));
+  if (story.image || story.hasPhoto) article.append(storySlider(story,column));
+  article.append(storyDetails(story,column));
   const metadata = [story.location,story.prefecture,story.visitDate,story.credit].filter(Boolean);
   if (metadata.length) article.append(el("p",metadata.join(" / "),"hint"));
   body.append(article);
+}
+function storyDetails(story,column) {
+  const copy = el("div","","journal-details");
+  copy.append(el("p",story.place[column]+" / "+story.topic[column],"eyebrow section-label"),el("p",story.text[column]));
+  return copy;
+}
+function storySlider(story,column) {
+  const count = story.photoCount || 1;
+  const slider = el("section","","journal-slider");
+  slider.setAttribute("aria-label",t("photoGallery"));
+  const frame = el("div","","journal-frame");
+  const position = el("span","","journal-position");
+  position.setAttribute("role","status");
+  slider.append(frame);
+  let index = 0;
+  let requestNumber = 0;
+
+  function showPhoto(step = 0) {
+    index = (index + step + count) % count;
+    const request = ++requestNumber;
+    position.textContent = (index+1)+" / "+count;
+    frame.setAttribute("aria-busy","true");
+    const photo = el("img","","journal-slide");
+    photo.alt = story.title[column]+" · "+position.textContent;
+    photo.style.setProperty("--slide-offset",step < 0 ? "-28px" : step > 0 ? "28px" : "0px");
+    function display(node) {
+      if (request !== requestNumber) return;
+      frame.replaceChildren(node);
+      frame.setAttribute("aria-busy","false");
+    }
+    const unavailable = () => display(el("p",t("photoUnavailable"),"hint"));
+    photo.addEventListener("load",() => display(photo),{once:true});
+    photo.addEventListener("error",unavailable,{once:true});
+    if (story.image) photo.src = story.image;
+    else publicPhoto(story.id,index,story.updatedAt).then(source => {
+      if (request !== requestNumber) return;
+      if (source) photo.src = source;
+      else unavailable();
+    });
+  }
+
+  if (count > 1) {
+    const controls = el("div","","journal-slider-controls");
+    const arrow = (label,step) => {
+      const control = button("",() => showPhoto(step),"secondary journal-arrow");
+      control.setAttribute("aria-label",t(label));
+      control.title = t(label);
+      control.append(iconNode("arrow"));
+      return control;
+    };
+    controls.append(arrow("previousPhoto",-1),position,arrow("nextPhoto",1));
+    slider.append(controls);
+    slider.addEventListener("keydown",event => {
+      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+      event.preventDefault();
+      showPhoto(event.key === "ArrowLeft" ? -1 : 1);
+    });
+    let touch;
+    frame.addEventListener("touchstart",event => { touch = event.touches.length === 1 ? event.touches[0] : null; },{passive:true});
+    frame.addEventListener("touchend",event => {
+      if (!touch) return;
+      const end = event.changedTouches[0];
+      const distance = end.clientX - touch.clientX;
+      const vertical = end.clientY - touch.clientY;
+      touch = null;
+      if (Math.abs(distance) > 45 && Math.abs(distance) > Math.abs(vertical)) showPhoto(distance < 0 ? 1 : -1);
+    },{passive:true});
+    icons(controls);
+  }
+  showPhoto();
+  return slider;
 }
 function updateJournalButton() {
   const title = t(journalMoves ? "pausePhotos" : "playPhotos");
@@ -770,12 +842,14 @@ function updateJournalButton() {
 }
 function renderReel() {
   const list = $("#reel");
+  const gallery = $("#stories");
   const stories = cityStories();
   const column = lang === "ja" ? 1 : 0;
-  const count = Math.min(stories.length,4);
+  const start = stories.length ? reelCursor % stories.length : 0;
+  const ordered = [...stories.slice(start),...stories.slice(0,start)];
   list.replaceChildren();
-  for (let i=0;i<count;i++) {
-    const story = stories[(reelCursor+i)%stories.length];
+  for (const [i,story] of ordered.slice(0,4).entries()) {
+    const feature = el("article","","reel-story");
     const button = el("button","","reel-feature");
     button.type = "button";
     button.style.setProperty("--story-delay",(i*65)+"ms");
@@ -784,14 +858,29 @@ function renderReel() {
     copy.append(el("span",story.place[column],"eyebrow"),el("strong",story.title[column]),iconNode("arrow"));
     button.append(copy);
     button.addEventListener("click",() => openStory(story));
-    list.append(button);
+    feature.append(button,storyDetails(story,column));
+    list.append(feature);
   }
   icons(list);
+  gallery.replaceChildren();
+  for (const story of ordered.slice(4)) {
+    const article = el("article","","story");
+    const view = el("button","","story-media");
+    view.type = "button";
+    view.setAttribute("aria-label",story.title[column]);
+    view.append(storyImage(story));
+    view.addEventListener("click",() => openStory(story));
+    const copy = el("div");
+    copy.append(el("span",story.place[column]+" / "+story.topic[column],"eyebrow section-label"),
+      el("h3",story.title[column]),el("p",story.text[column]));
+    article.append(view,copy);
+    gallery.append(article);
+  }
+  gallery.hidden = !gallery.childElementCount;
+  $("#pause-journal").hidden = stories.length <= 4;
 }
 function renderStories() {
-  const list = $("#stories");
   const rail = $("#cities");
-  list.replaceChildren();
   rail.replaceChildren();
   const column = lang === "ja" ? 1 : 0;
   const available = allStories();
@@ -808,21 +897,6 @@ function renderStories() {
     tab.setAttribute("aria-pressed",String(city===activeCity));
     rail.append(tab);
   }
-  const stories = cityStories();
-  const gallery = activeCity ? stories : [...stories.slice(4),...stories.slice(0,4)];
-  for (const story of gallery) {
-    const article = el("article","","story");
-    const view = el("button","","story-media");
-    view.type = "button";
-    view.setAttribute("aria-label",story.title[column]);
-    view.append(storyImage(story));
-    view.addEventListener("click",() => openStory(story));
-    const copy = el("div");
-    copy.append(el("span",story.place[column]+" · "+story.topic[column],"eyebrow section-label"),
-      el("h3",story.title[column]),el("p",story.text[column]));
-    article.append(view,copy);
-    list.append(article);
-  }
   renderReel();
   updateJournalButton();
 }
@@ -836,7 +910,7 @@ photoMotion.addEventListener("change",event => {
 });
 setInterval(() => {
   if (currentPage() !== "adventures" || !journalMoves || dialog.open || document.hidden ||
-    $("#reel").matches(":hover, :focus-within") || cityStories().length < 2) return;
+    [$("#reel"),$("#stories")].some(section => section.matches(":hover, :focus-within")) || cityStories().length <= 4) return;
   const count = cityStories().length;
   reelCursor = (reelCursor+1+Math.floor(Math.random()*Math.min(3,count-1)))%count;
   renderReel();
