@@ -19,13 +19,11 @@ const MAP_FORM_FIELDS = [
 ];
 const ADVENTURE_FORM_FIELDS = [
   {title:"Full name",required:true}, {title:"Email address",type:"email",required:true,help:"Use the same address as on your METI yearbook submission. Organizers use it privately to match records."},
-  {title:"Adventure title",required:true,limit:80}, {title:"City or town",required:true},
-  {title:"Prefecture",type:"choice",choices:MAP_PREFECTURES}, {title:"Public location or landmark"},
-  {title:"Date of visit",type:"date"}, {title:"Category",type:"choice",required:true,
+  {title:"Adventure title",required:true,limit:80}, {title:"City or town",required:true,help:"This is used to group your story on the Adventures page."},
+  {title:"Category",type:"choice",required:true,
     choices:["Group outing","Solo visit","Snow or nature","Dance or party","Festival","Temple or cultural site","Restaurant or colleagues","Other"]},
-  {title:"Photo caption",type:"paragraph",required:true,limit:500,help:"Say what happened and who can be credited. Only identify other people with their permission."},
-  {title:"Photo credit",help:"Enter the name of the photographer or credit line."},
-  {title:"Google Drive photo links",type:"paragraph",required:true,help:"Enter one link per line, up to five photos. Share access with the yearbook organizer in Drive. Keep personal or sensitive images out of the submission."},
+  {title:"Photo caption",type:"paragraph",required:true,limit:500,help:"Tell us what happened in a few sentences. Only identify other people with their permission."},
+  {title:"Google Drive photo links",type:"paragraph",required:true,help:"In Google Drive, share each photo with mnitin59@gmail.com as a Viewer. Paste one file link per line, up to five photos."},
   {title:"Adventure publication consent",type:"consent",required:true,help:"I have permission to share these photos and captions for possible publication after organizer review."}
 ];
 const YEARBOOK_FORM_FIELDS = [
@@ -119,6 +117,30 @@ function updateMETIParticipantForms() {
   configureMETIPublicContacts();
   setupMETIForms_();
   connectMETIParticipantSheets_();
+  updateMETIAdventuresForm_();
+}
+
+function updateMETIAdventuresForm_() {
+  const props = PropertiesService.getScriptProperties();
+  const form = FormApp.openById(props.getProperty("METI_ADVENTURES_FORM_ID"));
+  const fields = new Map(ADVENTURE_FORM_FIELDS.map(field => [field.title,field]));
+  const items = form.getItems();
+  for (const item of items) {
+    const field = fields.get(item.getTitle());
+    if (field?.help) item.setHelpText(field.help);
+  }
+  const retired = new Set(["Prefecture","Public location or landmark","Date of visit","Photo credit"]);
+  const obsolete = items.filter(item => retired.has(item.getTitle()));
+  if (!obsolete.length) return {removed:0};
+  const accepting = form.isAcceptingResponses();
+  if (accepting) form.setAcceptingResponses(false);
+  try {
+    if (form.getResponses().length) fail_("The Adventures form contains responses. Its four old questions were preserved.");
+    obsolete.reverse().forEach(item => form.deleteItem(item));
+    return {removed:obsolete.length};
+  } finally {
+    if (accepting) form.setAcceptingResponses(true);
+  }
 }
 
 function connectMETIParticipantSheets_() {
