@@ -370,7 +370,7 @@ function cardContacts(profile) {
       href:"mailto:"+encodeURIComponent(publicEmail).replace("%40","@")}
   ].filter(Boolean);
 }
-function contactVCard(profile,contacts,website) {
+function contactVCard(profile,contacts,websites) {
   const escape = value => String(value).replace(/\\/g,"\\\\").replace(/[\r\n]+/g,"\\n").replace(/([,;])/g,"\\$1");
   const lines = ["BEGIN:VCARD","VERSION:3.0","N:;"+escape(profile.name)+";;"+escape(profile.honorific || "")+";","FN:"+escape(cardName(profile))];
   if (profile.company) lines.push("ORG:"+escape(profile.company));
@@ -379,7 +379,16 @@ function contactVCard(profile,contacts,website) {
     const property = contact.icon === "phone" ? "TEL;TYPE=VOICE" : "EMAIL;TYPE=INTERNET";
     lines.push(property+":"+escape(contact.value));
   }
-  if (website && website.length <= 150) lines.push("URL:"+escape(website));
+  const notes = [];
+  if (profile.japaneseName) notes.push(t("japaneseName")+": "+profile.japaneseName);
+  if (profile.country) notes.push(t("country")+": "+region(profile.country));
+  if (notes.length) lines.push("NOTE:"+escape(notes.join("\n")));
+  let linkLength = 0;
+  for (const website of new Set(websites.filter(Boolean))) {
+    if (linkLength + website.length > 250) continue;
+    lines.push("URL:"+escape(website));
+    linkLength += website.length;
+  }
   return [...lines,"END:VCARD",""].map(foldContactLine).join("\r\n");
 }
 function foldContactLine(line) {
@@ -433,8 +442,8 @@ function showBusinessCard(profile) {
   const scan = el("figure","","business-scan");
   const contacts = cardContacts(profile);
   try {
-    const website = safeLink(profile.companyWebsite) || publicSocials(profile)[0]?.url;
-    scan.append(qrImage(contactVCard(profile,contacts,website),t("qr")),el("figcaption",t("qrHint"),"hint"));
+    const websites = [safeLink(profile.companyWebsite),...publicSocials(profile).map(contact => contact.url)];
+    scan.append(qrImage(contactVCard(profile,contacts,websites),t("qr")),el("figcaption",t("qrHint"),"hint"));
   } catch {
     scan.append(el("figcaption",t("qrError"),"hint"));
   }
@@ -454,7 +463,6 @@ function showBusinessCard(profile) {
   wrap.append(card);
   motion(card);
   body.append(wrap);
-  appendPersonalQuote(body,profile.quote);
   dialog.scrollTop = 0;
   $("#dialog-title").focus({preventScroll:true});
 }
