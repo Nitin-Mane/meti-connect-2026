@@ -14,6 +14,7 @@
 <script src="config.js" defer></script>
 <script src="content.js" defer></script>
 <script src="assets/japan-data.js" defer></script>
+<script src="assets/map-weather.js" defer></script>
 <script src="assets/qrcode.js" defer></script>
 <script src="accounts.js" defer></script>
 <script src="app.js" defer></script>
@@ -52,7 +53,9 @@
 <div class="region-rail" id="region-rail" aria-label="Map regions"></div>
 <a class="button secondary form-link" data-form="map" target="_blank" rel="noopener noreferrer" hidden><span data-t="submitMapForm">Submit internship placement</span><span data-icon="arrow"></span></a>
 <div class="map-layout">
+<div class="map-main">
 <div class="atlas">
+  <div class="atlas-weather" id="atlas-weather" aria-hidden="true"></div>
   <svg id="atlas-japan" viewBox="-103 13 872 685" role="group" aria-label="Map of Japan with 47 prefectures"></svg>
   <div class="map-tools">
     <button type="button" id="map-zoom-in" class="icon-button" aria-label="Zoom in"><span data-icon="plus"></span></button>
@@ -62,9 +65,14 @@
   <div class="map-compass" aria-hidden="true"><span>N</span><span data-icon="compass"></span></div>
   <div class="map-attribution"><a href="https://github.com/winterwang/japan-map" data-t="mapSource">Map data · Natural Earth</a></div>
 </div>
+</div>
 <aside class="placements">
 <label class="location-filter"><span data-t="region">Region</span><select id="region" aria-label="Region"></select></label>
 <label class="location-filter"><span data-t="prefecture">Prefecture</span><select id="pref-filter" aria-label="Prefecture"></select></label>
+<div class="map-discovery">
+  <section class="map-weather-card" id="map-weather" aria-live="polite"></section>
+  <article class="map-region-card" id="map-region-feature"></article>
+</div>
 <div class="placement-heading"><span data-icon="pin"></span><h3 data-t="placements">Intern placements</h3></div>
 <p id="map-note" class="hint" role="status"></p><div id="placements"></div>
 <p class="hint" data-t="mapHint">Pins use public host-office coordinates where available, or a prefecture reference point.</p>

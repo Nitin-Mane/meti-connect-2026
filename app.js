@@ -539,7 +539,7 @@ function handleForm(form, status, run) {
 const prefectures = window.METI_PREFECTURES;
 const prefectureById = new Map(prefectures.map(pref => [pref.id,pref]));
 const regionsJP = {"Hokkaido":"北海道","Tohoku":"東北","Kanto":"関東","Chubu":"中部","Kansai":"近畿","Chugoku":"中国","Shikoku":"四国","Kyushu & Okinawa":"九州・沖縄"};
-const regionColors = ["#8b6785","#a4738d","#bd7b94","#a97986","#c58b94","#b67983","#bf8485","#996d87"];
+const regionColors = ["#80abae","#7b96bd","#b37d9f","#858fb8","#b88780","#a285a9","#8b9d88","#ab819c"];
 const regionKeys = Object.keys(regionsJP);
 const svgNS = "http://www.w3.org/2000/svg";
 const prefName = pref => lang === "ja" ? pref.ja : pref.name;
@@ -569,6 +569,7 @@ function selectPref(id, focus = false) {
 }
 const mapHome = {x:-102,y:11,w:870,h:690};
 let mapView = {...mapHome};
+let mapAnimation;
 const japanMap = $("#atlas-japan");
 const labels = [
   ["Hokkaido",680,92],["Tohoku",667,235],["Kanto",585,371],["Chubu",374,261],
@@ -584,18 +585,34 @@ function projectedPoint(profile,pref) {
   }
   return mapPosition(pref.x,pref.y,pref.inset);
 }
-function viewMap(view) {
-  mapView = view;
-  japanMap.setAttribute("viewBox",[view.x,view.y,view.w,view.h].join(" "));
+function viewMap(view,animate = false) {
+  cancelAnimationFrame(mapAnimation);
+  function draw(frame) {
+    mapView = frame;
+    japanMap.setAttribute("viewBox",[frame.x,frame.y,frame.w,frame.h].join(" "));
+  }
+  if (!animate || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    draw(view);
+    return;
+  }
+  const start = mapView;
+  const began = performance.now();
+  function step(now) {
+    const progress = Math.min(1,(now-began)/360);
+    const eased = 1-(1-progress)**3;
+    draw(Object.fromEntries(Object.keys(view).map(key => [key,start[key]+(view[key]-start[key])*eased])));
+    if (progress < 1) mapAnimation = requestAnimationFrame(step);
+  }
+  mapAnimation = requestAnimationFrame(step);
 }
 function zoomMap(scale) {
   const {x,y,w,h} = mapView;
   const factor = Math.max(150/w,Math.min(1050/w,scale));
-  viewMap({x:x+w*(1-factor)/2,y:y+h*(1-factor)/2,w:w*factor,h:h*factor});
+  viewMap({x:x+w*(1-factor)/2,y:y+h*(1-factor)/2,w:w*factor,h:h*factor},true);
 }
 function fitPrefectures(items) {
   if (!items.length || items.length === prefectures.length) {
-    viewMap({...mapHome});
+    viewMap({...mapHome},true);
     return;
   }
   const bounds = items.map(pref => {
@@ -610,7 +627,7 @@ function fitPrefectures(items) {
   const ratio=mapHome.w/mapHome.h;
   const width=Math.max(170,(right-left)*1.28,(bottom-top)*1.28*ratio);
   const height=width/ratio;
-  viewMap({x:(left+right-width)/2,y:(top+bottom-height)/2,w:width,h:height});
+  viewMap({x:(left+right-width)/2,y:(top+bottom-height)/2,w:width,h:height},true);
 }
 function selectRegion(regionName,prefectureId = "") {
   selectedRegion = regionName;
@@ -670,6 +687,12 @@ function renderMap() {
   }
   japanMap.append(svgNode("text",{class:"atlas-caption ocean-caption",x:35,y:230},lang === "ja" ? "日本海" : "SEA OF JAPAN"));
   japanMap.append(svgNode("text",{class:"atlas-caption ocean-caption",x:515,y:524},lang === "ja" ? "太平洋" : "PACIFIC OCEAN"));
+  const weather = mapWeatherLocation(selectedRegion,prefectureById.get(selectedPref));
+  const weatherStation = svgNode("g",{class:"atlas-station","aria-hidden":"true",
+    transform:"translate("+((weather.lon-128)*34+125)+" "+((46.2-weather.lat)*29+35)+")"});
+  weatherStation.append(svgNode("circle",{class:"atlas-station-ring",r:9}),svgNode("circle",{r:3}));
+  japanMap.append(weatherStation);
+  renderMapWeather(weather,selectedRegion,lang);
   const groups = [];
   for (const profile of shown) {
     const pref = prefectureById.get(profile.prefecture);
@@ -706,6 +729,7 @@ function renderMap() {
 let mapDrag;
 japanMap.addEventListener("pointerdown",event => {
   if (!event.isPrimary || event.button !== 0) return;
+  cancelAnimationFrame(mapAnimation);
   const inverse = japanMap.getScreenCTM()?.inverse();
   if (!inverse) return;
   mapDrag = {id:event.pointerId,x:event.clientX,y:event.clientY,scaleX:inverse.a,scaleY:inverse.d,origin:{...mapView},active:false};
@@ -728,6 +752,11 @@ japanMap.addEventListener("wheel",event => {
   event.preventDefault();
   zoomMap(event.deltaY > 0 ? 1.13 : 0.885);
 },{passive:false});
+setInterval(() => {
+  if (currentPage() === "map" && !document.hidden) {
+    renderMapWeather(mapWeatherLocation(selectedRegion,prefectureById.get(selectedPref)),selectedRegion,lang);
+  }
+},60000);
 
 let activeCity = "";
 let reelCursor = 0;
